@@ -1,0 +1,7 @@
+{
+  "name": "@playercontrol/controller",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "vite build" },
+  "dependencies": { "@playercontrol/shared": "*", "socket.io-client": "^4.8.4" }
+}

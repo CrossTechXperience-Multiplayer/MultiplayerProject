@@ -3,7 +3,7 @@
 Aim-to-Move prototype: phones point their camera at a big screen with 4 ArUco corner markers, compute where they aim, and a dot on the display moves there. Goal is to de-risk detection + aim math only. No game logic, scoring, auth, persistence or rooms.
 
 ## Working rules
-- **Do not write code until the owner explicitly confirms the plan.**
+- **For new work: reply with a plan + questions first, write code only after the owner confirms.**
 - Be concise; keep token use low. Prefer small, reusable modules.
 - TypeScript everywhere (strict mode).
 - Document every exported function/message in `docs/API.md`; keep it in sync with code.
@@ -14,11 +14,12 @@ Aim-to-Move prototype: phones point their camera at a big screen with 4 ArUco co
 
 ## Architecture
 ```
-Phone: camera -> js-aruco2 -> homography (all visible marker corners) -> image centre -> One Euro -> aim {x,y,conf,t} ~20/s
+Phone: camera -> js-aruco2 -> homography (all visible marker corners) -> image centre -> gyro fusion -> One Euro -> aim {x,y,conf,t} ~20/s
 Server: Socket.IO, authoritative, clamps 0..1, moves player toward aim at capped speed, broadcasts state ~30/s
 Display: joins room "display", draws the 4 markers itself, interpolates and renders dots, shows QR to phone page
 ```
-- Markers: js-aruco2 dictionary `ARUCO_MIP_36h12`, IDs 0-3.
+- Markers: OpenCV DICT_4X4 codes 0-3 (custom js-aruco2 dictionary `DICT_4X4_0_3`, chosen for motion-blur tolerance).
+- Gyro bridging: phone learns rotation -> aim mapping while markers are visible; continues from the gyro for up to `GYRO_MAX_MS` when they are lost.
 - Players type their name on the phone; server assigns a distinct colour (up to 20 players).
 - Map space is normalized 0..1 on both axes. Marker corner positions live in `config/markers.ts`.
 - `conf` from number of visible markers (1 low .. 4 high). No markers -> send nothing.
@@ -26,16 +27,20 @@ Display: joins room "display", draws the 4 markers itself, interpolates and rend
 
 ## Layout
 ```
-compose.yml  .env.example  docs/API.md
-config/markers.ts            shared marker IDs + map-space corners
-packages/shared/             shared types, homography, One Euro filter (+ unit tests)
-packages/server/             Node + Socket.IO
-packages/controller/         phone page (Vite)
-packages/display/            big screen (Vite)
-tools/generate-markers/      SVG markers, same dictionary as detector, white quiet border
+compose.yml  Dockerfile  .env.example
+docs/API.md                  all messages, functions, env vars, commands
+docs/REPORT.md               measurements + open real-device tests
+config/markers.ts            marker IDs + map-space corners
+packages/shared/             types, homography, One Euro, aruco wrapper, aim (+ tests), vite plugin for js-aruco2
+packages/server/             Node + Express + Socket.IO, Game class (pure, tested)
+packages/controller/         phone page (Vite) at /
+packages/display/            big screen (Vite, Canvas) at /display/
+tools/                       generate-markers.ts (SVGs), load-test.ts (bots)
 ```
 
 ## Conventions
 - Socket.IO message types defined once in `packages/shared` and imported by all packages.
 - Tunables (speed, rates, filter params, grace period) come from `.env` or config, not literals.
 - Math (homography, filter) must have unit tests.
+- No Node on the dev host: run npm via `docker run --rm -v "$PWD":/w -w /w node:22-alpine ...`. The Docker build runs typecheck + tests.
+- js-aruco2 exports via top-level `this`: browser builds need `arucoCjs()` from `packages/shared/vite-plugin-aruco.ts`.

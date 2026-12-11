@@ -1,0 +1,7 @@
+{
+  "name": "@playercontrol/display",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "vite build" },
+  "dependencies": { "@playercontrol/shared": "*", "qrcode": "^1.5.4", "socket.io-client": "^4.8.4" }
+}
