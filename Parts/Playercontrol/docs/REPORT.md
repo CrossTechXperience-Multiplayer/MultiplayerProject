@@ -1,6 +1,6 @@
 # Playercontrol prototype report
 
-Status: built and tested without real phones. The real-device rows still need measuring (marked **TODO**).
+Status: built, and the owner has tested it on a real phone (tracking while moving works well). The other real-device measurements are still **TODO**.
 
 ## Measured so far (no real phone)
 
@@ -35,7 +35,7 @@ Allowing more wrong bits made no difference: blur breaks the square outline befo
 | Aim accuracy | Display `t` (targets). Aim at each target and read the error per player | TODO |
 | Jitter when holding still | Watch the dot. Tune the sliders (min cutoff, beta) in phone debug | TODO |
 | Max distance | Walk back until markers drop out of the debug overlay. Try `PROCESS_WIDTH` 640 vs 960 | TODO |
-| Fast swings | How fast can you swing before the crosshair goes blue, then red? Does the dot keep following? Compare the exposure slider at 0 vs -2 | TODO |
+| Fast swings | How fast can you swing before the crosshair goes blue, then red? Does the dot keep following? Compare the exposure slider at 0 vs -2 | Owner test after the blur fixes: "works very well" (dot follows while moving). Exact limits not measured yet |
 | Side angle limit | Move sideways along a fixed distance and note the angle where markers drop out | TODO |
 | Phone FPS / detect ms | Phone debug, for low-end and high-end phones | TODO |
 | Latency, end to end | RTT (debug) + detect ms + 1 tick (33 ms) + `INTERP_DELAY_MS` (60). Optionally film phone and screen with a high-speed camera | TODO |
