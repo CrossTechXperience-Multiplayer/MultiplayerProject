@@ -23,6 +23,8 @@ export const env = {
     processWidth: num('PROCESS_WIDTH', 640),
     filter: { minCutoff: num('FILTER_MIN_CUTOFF', 1), beta: num('FILTER_BETA', 5), dCutoff: num('FILTER_D_CUTOFF', 1) },
     interpDelayMs: num('INTERP_DELAY_MS', 60),
+    camera: { frameRate: num('CAMERA_FPS', 60), exposureComp: num('CAMERA_EXPOSURE_COMP', -1.5) },
+    gyro: { maxMs: num('GYRO_MAX_MS', 1000) },
     publicUrl: process.env.PUBLIC_URL || '',
   } satisfies ClientConfig,
 };

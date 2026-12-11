@@ -30,6 +30,10 @@ export type ClientConfig = {
   processWidth: number;
   filter: { minCutoff: number; beta: number; dCutoff: number };
   interpDelayMs: number;
+  /** Requested camera frame rate and exposure compensation (EV, negative = shorter exposure, less blur). */
+  camera: { frameRate: number; exposureComp: number };
+  /** Gyro bridging: keep the aim moving from the gyroscope for at most maxMs after markers are lost. 0 = off. */
+  gyro: { maxMs: number };
   /** URL for the QR code; empty = display's own origin. */
   publicUrl: string;
 };

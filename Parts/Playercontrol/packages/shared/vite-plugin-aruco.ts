@@ -2,7 +2,7 @@ import type { Plugin } from 'vite';
 
 /**
  * js-aruco2 exports via top-level `this` (not module.exports), which Vite's bundler treats as ESM
- * without exports. Wrap its two files so `import aruco from 'js-aruco2'` gives { AR } like in Node.
+ * without exports. Wrap its two files so default imports give { AR } / { CV } like in Node.
  */
 export function arucoCjs(): Plugin {
   return {

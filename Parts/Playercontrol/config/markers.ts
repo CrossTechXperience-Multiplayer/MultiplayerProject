@@ -4,17 +4,27 @@
  * The display letterboxes the map at MAP_ASPECT, so markers stay square on screen.
  */
 
-/** js-aruco2 dictionary; the display, SVG tool and detector all use this. */
-export const MARKER_DICTIONARY = 'ARUCO_MIP_36h12';
+/**
+ * Marker dictionary used by the display, SVG tool and detector: OpenCV DICT_4X4 codes 0-3 only
+ * (registered in packages/shared/src/aruco.ts). 4x4 bits = 6x6 cells, so cells are big and survive motion blur.
+ */
+export const MARKER_DICTIONARY = 'DICT_4X4_0_3';
+export const MARKER_CODES: readonly (readonly [number, number])[] = [[181, 50], [15, 154], [51, 45], [153, 70]];
 
-/** Accept a marker only if fewer than this many of its 36 bits are wrong (library default 12 is too loose). */
-export const MAX_HAMMING = 4;
+/** Accept a marker only if fewer than this many of its 16 bits are wrong. Codes differ by >= 7 bits incl. rotations. */
+export const MAX_HAMMING = 3;
+
+/**
+ * Adaptive-threshold window sizes tried in order until all markers are found.
+ * Small = best for far/small markers; large = survives motion blur (measured: 16px blur at 640px width).
+ */
+export const THRESHOLD_KERNELS: readonly number[] = [3, 8];
 
 /** Map width / height. */
 export const MAP_ASPECT = 16 / 9;
 
 /** Side of the black marker square, as a fraction of map height. */
-export const MARKER_SIZE = 0.2;
+export const MARKER_SIZE = 0.26;
 
 /** White quiet zone around the black square, as a fraction of map height (fills up to the map edge). */
 export const MARKER_QUIET = 0.04;

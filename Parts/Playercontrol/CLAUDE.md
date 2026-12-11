@@ -14,11 +14,12 @@ Aim-to-Move prototype: phones point their camera at a big screen with 4 ArUco co
 
 ## Architecture
 ```
-Phone: camera -> js-aruco2 -> homography (all visible marker corners) -> image centre -> One Euro -> aim {x,y,conf,t} ~20/s
+Phone: camera -> js-aruco2 -> homography (all visible marker corners) -> image centre -> gyro fusion -> One Euro -> aim {x,y,conf,t} ~20/s
 Server: Socket.IO, authoritative, clamps 0..1, moves player toward aim at capped speed, broadcasts state ~30/s
 Display: joins room "display", draws the 4 markers itself, interpolates and renders dots, shows QR to phone page
 ```
-- Markers: js-aruco2 dictionary `ARUCO_MIP_36h12`, IDs 0-3.
+- Markers: OpenCV DICT_4X4 codes 0-3 (custom js-aruco2 dictionary `DICT_4X4_0_3`, chosen for motion-blur tolerance).
+- Gyro bridging: phone learns rotation -> aim mapping while markers are visible; continues from the gyro for up to `GYRO_MAX_MS` when they are lost.
 - Players type their name on the phone; server assigns a distinct colour (up to 20 players).
 - Map space is normalized 0..1 on both axes. Marker corner positions live in `config/markers.ts`.
 - `conf` from number of visible markers (1 low .. 4 high). No markers -> send nothing.

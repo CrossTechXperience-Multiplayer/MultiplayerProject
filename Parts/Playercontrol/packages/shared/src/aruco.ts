@@ -1,13 +1,37 @@
 import aruco from 'js-aruco2';
-import { MARKER_DICTIONARY, MAX_HAMMING, type Point } from '../../../config/markers.ts';
+import cvmod from 'js-aruco2/src/cv.js';
+import { MARKERS, MARKER_CODES, MARKER_DICTIONARY, MAX_HAMMING, THRESHOLD_KERNELS, type Point } from '../../../config/markers.ts';
+
+// Register the project dictionary (only our 4 codes: fewer candidates, fewer false matches).
+aruco.AR.DICTIONARIES[MARKER_DICTIONARY] = { nBits: 16, tau: MAX_HAMMING, codeList: MARKER_CODES.map((c) => [...c]) };
 
 export type DetectedMarker = { id: number; corners: Point[]; /** Wrong bits vs. the dictionary code (0 = perfect). */ hamming?: number };
 export type RgbaImage = { width: number; height: number; data: Uint8ClampedArray | Uint8Array };
 
-/** Create a detector for the project dictionary. Returns a function: RGBA image -> detected markers. */
-export function createDetector(): (img: RgbaImage) => DetectedMarker[] {
+/**
+ * Create a detector for the project dictionary. Returns a function: RGBA image -> detected markers (one per id).
+ * Same steps as js-aruco2's detect(), but retries with larger threshold windows (THRESHOLD_KERNELS)
+ * while markers are missing, which makes it survive motion blur.
+ */
+export function createDetector(kernels: readonly number[] = THRESHOLD_KERNELS): (img: RgbaImage) => DetectedMarker[] {
+  const { CV } = cvmod;
   const d = new aruco.AR.Detector({ dictionaryName: MARKER_DICTIONARY, maxHammingDistance: MAX_HAMMING });
-  return (img) => dedupeMarkers(d.detect(img).map((m) => ({ id: m.id, corners: m.corners, hamming: m.hammingDistance })));
+  const pass = (img: RgbaImage, kernel: number): DetectedMarker[] => {
+    CV.adaptiveThreshold(d.grey, d.thres, kernel, 7);
+    d.contours = CV.findContours(d.thres, d.binary);
+    let c = d.findCandidates(d.contours, img.width * 0.01, 0.05, 10);
+    c = d.notTooNear(d.clockwiseCorners(c), 10);
+    return d.findMarkers(d.grey, c, 49).map((m) => ({ id: m.id, corners: m.corners, hamming: m.hammingDistance }));
+  };
+  return (img) => {
+    CV.grayscale(img, d.grey);
+    let found: DetectedMarker[] = [];
+    for (const k of kernels) {
+      found = dedupeMarkers([...found, ...pass(img, k)]);
+      if (found.length >= MARKERS.length) break;
+    }
+    return found;
+  };
 }
 
 /** Area of a quad (shoelace). */
@@ -26,7 +50,7 @@ export function dedupeMarkers(markers: DetectedMarker[]): DetectedMarker[] {
 }
 
 /**
- * Cell grid of a marker including its black border (8x8 for 36h12), row-major from the top-left.
+ * Cell grid of a marker including its black border (6x6 for 4x4 codes), row-major from the top-left.
  * true = white cell. Draw with a white quiet zone around it.
  */
 const bitsCache = new Map<number, boolean[][]>();

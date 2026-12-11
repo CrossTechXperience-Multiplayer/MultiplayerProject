@@ -21,7 +21,7 @@ function displayAt(m: Point): number {
 }
 
 /** Render a synthetic camera frame where map corners land on the given image points. */
-function render(w: number, h: number, mapCornersInImage: Point[]) {
+function render(w: number, h: number, mapCornersInImage: Point[], blurPx = 0) {
   const unit = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
   const G = computeHomography(unit, mapCornersInImage)!; // map -> image
   const Gi = invert(G)!;
@@ -32,7 +32,22 @@ function render(w: number, h: number, mapCornersInImage: Point[]) {
       const i = (y * w + x) * 4;
       data[i] = data[i + 1] = data[i + 2] = g; data[i + 3] = 255;
     }
+  if (blurPx > 0) motionBlur(data, w, h, blurPx);
   return { img: { width: w, height: h, data }, truth: apply(Gi, { x: w / 2, y: h / 2 }) };
+}
+
+/** Horizontal box blur of `px` pixels, like a fast sideways swing of the phone. */
+function motionBlur(data: Uint8ClampedArray, w: number, h: number, px: number): void {
+  const row = new Float32Array(w);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) row[x] = data[(y * w + x) * 4]!;
+    for (let x = 0; x < w; x++) {
+      let s = 0;
+      for (let k = 0; k < px; k++) s += row[Math.min(w - 1, Math.max(0, x + k - (px >> 1)))]!;
+      const i = (y * w + x) * 4;
+      data[i] = data[i + 1] = data[i + 2] = s / px;
+    }
+  }
 }
 
 const detect = createDetector();
@@ -49,6 +64,17 @@ describe('computeAim on synthetic frames (real detector)', () => {
     expect(aim).not.toBeNull();
     expect(aim.conf).toBe(conf);
     expect(Math.hypot((aim.x - truth.x) * MAP_ASPECT, aim.y - truth.y)).toBeLessThan(0.02);
+  });
+
+  it.each([0, 8, 12, 16])('detects all 4 markers with %ipx motion blur', (px) => {
+    const { img } = render(640, 360, cases[0]![3], px);
+    expect(computeAim(detect(img), 640, 360)?.conf).toBe(1);
+  });
+
+  it('still finds small, far markers (slight blur, as from a real lens)', () => {
+    const far = [{ x: 220, y: 130 }, { x: 420, y: 125 }, { x: 415, y: 235 }, { x: 225, y: 230 }];
+    const { img } = render(640, 360, far, 4);
+    expect(computeAim(detect(img), 640, 360)?.conf).toBe(1);
   });
 
   it('returns null without known markers', () => {
