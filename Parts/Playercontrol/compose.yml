@@ -1,0 +1,12 @@
+services:
+  playercontrol:
+    build: .
+    env_file: .env
+    ports:
+      - "${HOST_PORT:-8443}:${PORT:-8443}"
+    volumes:
+      - certs:/app/certs   # keeps the self-signed cert, so phones accept it only once
+    restart: unless-stopped
+
+volumes:
+  certs:

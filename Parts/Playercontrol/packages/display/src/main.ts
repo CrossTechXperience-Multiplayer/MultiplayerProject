@@ -1,0 +1,57 @@
+import QRCode from 'qrcode';
+import { io, type Socket } from 'socket.io-client';
+import type { ClientConfig, ClientToServer, ServerToClient } from '@playercontrol/shared';
+import { Interpolator } from './interp.ts';
+import { drawGrid, drawMarkers, drawPlayers, drawTargets, mapRect, targetError } from './render.ts';
+import './style.css';
+
+const canvas = document.getElementById('map') as HTMLCanvasElement;
+const ctx = canvas.getContext('2d')!;
+const info = document.getElementById('info')!;
+const qr = document.getElementById('qr')!;
+
+const cfg: ClientConfig = await fetch('/api/config').then((r) => r.json());
+const joinUrl = cfg.publicUrl || `${location.origin}/`;
+(qr.querySelector('img') as HTMLImageElement).src = await QRCode.toDataURL(joinUrl, { margin: 2, scale: 8 });
+document.getElementById('url')!.textContent = joinUrl;
+
+const interp = new Interpolator(cfg.interpDelayMs);
+const socket: Socket<ServerToClient, ClientToServer> = io();
+let states = 0, stateRate = 0;
+socket.on('connect', () => socket.emit('joinDisplay'));
+socket.on('state', (msg) => { interp.push(msg, Date.now()); states++; });
+setInterval(() => { stateRate = states; states = 0; }, 1000);
+
+/** Keys: f fullscreen, q QR, g grid, t accuracy targets, d debug info. */
+const show = { qr: true, grid: false, targets: false, debug: false };
+addEventListener('keydown', (e) => {
+  if (e.key === 'f') void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
+  if (e.key === 'q') show.qr = !show.qr;
+  if (e.key === 'g') show.grid = !show.grid;
+  if (e.key === 't') show.targets = !show.targets;
+  if (e.key === 'd') show.debug = !show.debug;
+});
+
+function frame(): void {
+  const dpr = devicePixelRatio || 1;
+  const W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  const r = mapRect(W, H);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#3a3f4a';
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  if (show.grid) drawGrid(ctx, r);
+  if (show.targets) drawTargets(ctx, r);
+  const players = interp.sample(Date.now());
+  drawPlayers(ctx, r, players);
+  drawMarkers(ctx, r); // on top, so dots never cover a marker
+
+  qr.hidden = !show.qr;
+  const lines = [`${players.length} player${players.length === 1 ? '' : 's'}`];
+  if (show.targets) lines.push(...players.map((p) => `${p.name}: error ${(targetError(p) * 100).toFixed(1)}% of height`));
+  if (show.debug) lines.push(`state ${stateRate}/s  interp ${cfg.interpDelayMs} ms  ${socket.connected ? 'connected' : 'offline'}`, 'keys: f q g t d');
+  info.textContent = lines.join('\n');
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);

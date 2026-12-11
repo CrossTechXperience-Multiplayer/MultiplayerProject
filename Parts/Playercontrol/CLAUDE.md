@@ -3,7 +3,7 @@
 Aim-to-Move prototype: phones point their camera at a big screen with 4 ArUco corner markers, compute where they aim, and a dot on the display moves there. Goal is to de-risk detection + aim math only. No game logic, scoring, auth, persistence or rooms.
 
 ## Working rules
-- **Do not write code until the owner explicitly confirms the plan.**
+- **For new work: reply with a plan + questions first, write code only after the owner confirms.**
 - Be concise; keep token use low. Prefer small, reusable modules.
 - TypeScript everywhere (strict mode).
 - Document every exported function/message in `docs/API.md`; keep it in sync with code.
@@ -26,16 +26,20 @@ Display: joins room "display", draws the 4 markers itself, interpolates and rend
 
 ## Layout
 ```
-compose.yml  .env.example  docs/API.md
-config/markers.ts            shared marker IDs + map-space corners
-packages/shared/             shared types, homography, One Euro filter (+ unit tests)
-packages/server/             Node + Socket.IO
-packages/controller/         phone page (Vite)
-packages/display/            big screen (Vite)
-tools/generate-markers/      SVG markers, same dictionary as detector, white quiet border
+compose.yml  Dockerfile  .env.example
+docs/API.md                  all messages, functions, env vars, commands
+docs/REPORT.md               measurements + open real-device tests
+config/markers.ts            marker IDs + map-space corners
+packages/shared/             types, homography, One Euro, aruco wrapper, aim (+ tests), vite plugin for js-aruco2
+packages/server/             Node + Express + Socket.IO, Game class (pure, tested)
+packages/controller/         phone page (Vite) at /
+packages/display/            big screen (Vite, Canvas) at /display/
+tools/                       generate-markers.ts (SVGs), load-test.ts (bots)
 ```
 
 ## Conventions
 - Socket.IO message types defined once in `packages/shared` and imported by all packages.
 - Tunables (speed, rates, filter params, grace period) come from `.env` or config, not literals.
 - Math (homography, filter) must have unit tests.
+- No Node on the dev host: run npm via `docker run --rm -v "$PWD":/w -w /w node:22-alpine ...`. The Docker build runs typecheck + tests.
+- js-aruco2 exports via top-level `this`: browser builds need `arucoCjs()` from `packages/shared/vite-plugin-aruco.ts`.
