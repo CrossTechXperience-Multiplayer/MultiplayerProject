@@ -7,7 +7,7 @@ $env:SIMULATOR='1'
 node server.mjs
 ```
 
-Open http://127.0.0.1:4310/?room=demo. Enter a nickname, finish a demo round, inspect the provisional result, then register or log in and check the leaderboard. A fresh demo database seeds ten fictional explorers. Restarting keeps accounts and scores. Run `node --test flow.test.mjs` for the isolated integration test.
+Open http://127.0.0.1:4310/?room=demo. Play as Guest takes the player straight to the existing phone controller at HTTPS port 8443 on the same host. Start the game separately or set CONTROLLER_URL to the running game. QR parameters travel with the redirect. Guests only receive an opaque browser-session cookie. Their identity and latest score live in server memory until registration/login, expiration, or restart. Registered progress survives restarts. The demo adapter is API-only for independent testing. Run `node --test flow.test.mjs` to exercise it without the game.
 
 ## Database and deployment
 

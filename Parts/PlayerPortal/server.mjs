@@ -29,6 +29,12 @@ async function board(period,guest=''){
 async function record(b){
  for(const key of ['matchId','playerId','world','room'])if(typeof b[key]!=='string'||b[key].length>64||(key!=='room'&&!b[key]))fail('Invalid '+key);
  if(![b.points,b.placement].every(Number.isSafeInteger)||b.points<0||b.placement<1||Math.max(b.points,b.placement)>2147483647)fail('Invalid score');
+ const guest=guestPlayers.get(b.playerId);
+ if(guest){
+  if(guest.expires<=Date.now())fail('Guest session expired',410);
+  if(guest.result?.matchId===b.matchId){if(guest.result.points!==b.points||guest.result.placement!==b.placement)fail('Result already recorded',409);return}
+  guest.result={...b,finished:Date.now()};return;
+ }
  if(!(await query('SELECT id FROM players WHERE id=?',b.playerId)).length)fail('Unknown player',404);
  let [match]=await query('SELECT * FROM matches WHERE id=?',b.matchId);
  if(!match){const end=Date.now(),start=b.started??end;if(!Number.isSafeInteger(start)||start<0||start>end)fail('Invalid match start');await query('INSERT INTO matches VALUES(?,?,?,?,?)',b.matchId,b.world,b.room,start,end);match={finished:end}}
@@ -38,12 +44,19 @@ async function record(b){
  await query('INSERT INTO results VALUES(?,?,?,?,?)',b.playerId,b.matchId,b.points,b.placement,match.finished);
 }
 const attempts=new Map();
+const guestSessions=new Map(),guestPlayers=new Map();
+function forgetGuest(g){guestSessions.delete(g.key);guestPlayers.delete(g.id)}
+const sweep=setInterval(()=>{for(const g of guestPlayers.values())if(g.expires<=Date.now())forgetGuest(g)},60000);
+sweep.unref();
 async function api(req,res,path,url,b){
  const token=/\blumora=([a-f0-9]{64})\b/.exec(req.headers.cookie||'')?.[1]||'';
  const now=Date.now();
  await query('DELETE FROM sessions WHERE expires<=?',now);
  await query('DELETE FROM players WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE accounts.player=players.id) AND NOT EXISTS (SELECT 1 FROM sessions WHERE sessions.player=players.id)');
- const [me]=await query('SELECT p.id,p.nickname,a.email FROM sessions s JOIN players p ON p.id=s.player LEFT JOIN accounts a ON a.player=p.id WHERE s.token=?',digest(token));
+ let guest=guestSessions.get(digest(token));
+ if(guest&&guest.expires<=now){forgetGuest(guest);guest=null}
+ const [stored]=await query('SELECT p.id,p.nickname,a.email FROM sessions s JOIN players p ON p.id=s.player LEFT JOIN accounts a ON a.player=p.id WHERE s.token=?',digest(token));
+ const me=guest?{id:guest.id,nickname:guest.nickname}:stored;
  async function session(id,registered){
   const raw=randomBytes(32).toString('hex'),age=registered?30*86400000:ttl;
   await query('DELETE FROM sessions WHERE token=?',digest(token));
@@ -51,15 +64,28 @@ async function api(req,res,path,url,b){
   res.setHeader('Set-Cookie','lumora='+raw+'; HttpOnly; SameSite=Lax; Path=/; Max-Age='+Math.floor(age/1000)+(prod?'; Secure':''));
  }
  if(req.method==='GET'){
-  if(path==='me')return {player:me||null,demo};
+  if(path==='me')return {player:me||null,controllerUrl:process.env.CONTROLLER_URL||null};
   if(path==='leaderboard')return (await board(url.searchParams.get('period')||'weekly')).slice(0,10);
+  if(path==='result'&&guest){
+   if(!guest.result)return null;
+   const {points,placement,finished}=guest.result,r={points,placement};
+   for(const p of ['weekly','monthly'])r[p]=finished<periodStart(p)?0:1+(await board(p)).filter(x=>x.points>points||(x.points===points&&x.id<guest.id)).length;
+   return r;
+  }
   if(path==='result'&&me){const [r]=await query('SELECT * FROM results WHERE player=? ORDER BY finished DESC,game LIMIT 1',me.id);if(!r)return null;
    for(const p of ['weekly','monthly'])r[p]=(await board(p,me.id)).findIndex(x=>x.id===me.id)+1;return r}
   fail('Unavailable',404);
  }
  if(path==='finish'){if(!process.env.GAME_SECRET||!timingSafeEqual(Buffer.from(digest(req.headers.authorization||'')),Buffer.from(digest('Bearer '+process.env.GAME_SECRET))))fail('Unauthorized',401);await record(b);return {}}
- if(path==='guest'){if(me)return {};const id=randomUUID();await query('INSERT INTO players VALUES(?,?,?)',id,name(b.nickname),now);await session(id,false);return {}}
- if(path==='logout'){await query('DELETE FROM sessions WHERE token=?',digest(token));res.setHeader('Set-Cookie','lumora=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax');return {}}
+ if(path==='guest'){
+  if(me?.email)return {};
+  const nick=name(b.nickname);
+  if(guest)forgetGuest(guest);
+  const raw=randomBytes(32).toString('hex'),g={id:randomUUID(),nickname:nick,key:digest(raw),expires:now+ttl};
+  guestSessions.set(g.key,g);guestPlayers.set(g.id,g);
+  res.setHeader('Set-Cookie','lumora='+raw+'; HttpOnly; SameSite=Lax; Path=/'+(prod?'; Secure':''));return {};
+ }
+ if(path==='logout'){if(guest)forgetGuest(guest);await query('DELETE FROM sessions WHERE token=?',digest(token));res.setHeader('Set-Cookie','lumora=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax');return {}}
  if(path==='simulate'&&demo&&me){await record({matchId:randomUUID(),playerId:me.id,world:'demo',room:String(b.room||''),points:2450,placement:1});return {}}
  if(!['register','login'].includes(path))fail('Unavailable',404);
  if(me?.email)fail('Already signed in');
@@ -73,15 +99,20 @@ async function api(req,res,path,url,b){
  if(path==='register'){
   if(account||pw.length<8)fail('Use an available email and a password of at least 8 characters');
   id=me?.id||randomUUID();const nick=name(b.nickname);
-  if(me)await query('UPDATE players SET nickname=? WHERE id=?',nick,id);else await query('INSERT INTO players VALUES(?,?,?)',id,nick,now);
+  if(stored)await query('UPDATE players SET nickname=? WHERE id=?',nick,id);else await query('INSERT INTO players VALUES(?,?,?)',id,nick,now);
   const salt=randomBytes(16).toString('hex');await query('INSERT INTO accounts VALUES(?,?,?,?)',id,email,salt+':'+scryptSync(pw,salt,64).toString('hex'),now);
  }else{
   const [salt,hash]=(account?.password_hash||'absent:').split(':');const candidate=scryptSync(pw,salt,64);
   if(!account||!timingSafeEqual(candidate,Buffer.from(hash,'hex')))fail('Incorrect email or password',401);
   id=account.player;
-  if(me){await query('INSERT INTO results SELECT ?,g.game,g.points,g.placement,g.finished FROM results g WHERE g.player=? AND NOT EXISTS (SELECT 1 FROM results a WHERE a.player=? AND a.game=g.game)',id,me.id,id);await query('DELETE FROM players WHERE id=?',me.id)}
+  if(stored){await query('INSERT INTO results SELECT ?,g.game,g.points,g.placement,g.finished FROM results g WHERE g.player=? AND NOT EXISTS (SELECT 1 FROM results a WHERE a.player=? AND a.game=g.game)',id,me.id,id);await query('DELETE FROM players WHERE id=?',me.id)}
  }
- await session(id,true);return {};
+ if(guest?.result){
+  const r=guest.result;
+  if(!(await query('SELECT id FROM matches WHERE id=?',r.matchId)).length)await query('INSERT INTO matches VALUES(?,?,?,?,?)',r.matchId,r.world,r.room,r.started??r.finished,r.finished);
+  if(!(await query('SELECT player FROM results WHERE game=? AND player=?',r.matchId,id)).length)await query('INSERT INTO results VALUES(?,?,?,?,?)',id,r.matchId,r.points,r.placement,r.finished);
+ }
+ await session(id,true);if(guest)res.once('finish',()=>forgetGuest(guest));return {};
 }
 // One connection, one transaction at a time for the standalone MVP.
 let queue=Promise.resolve();

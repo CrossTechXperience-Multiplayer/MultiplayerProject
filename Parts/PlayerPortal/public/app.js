@@ -5,19 +5,26 @@ const field=(key,label,type='text',value='')=>`<label for="${key}">${label}</lab
 const portal='<div class="portal" aria-hidden="true">'+['c40c51fb22ce5854','f166f147b2ef6310','d5042f9917dd02c5','457fabba0a3d2d5a','e274e9dde0bc600a','6a464c9473881dfb','8240431b5e2a4c17'].map(a=>'<img alt="" src="/art/'+a+'.svg">').join('')+'</div>';
 async function api(path,body){const r=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const data=await r.json();if(!r.ok)throw Error(data.error);return data}
 let period='weekly',generation=0;
+let controllerUrl;
+function enterGame(){
+ const target=new URL(controllerUrl||('https://'+location.hostname+':8443/'),location.origin);
+ for(const [key,value] of new URLSearchParams(location.search))target.searchParams.set(key,value);
+ location.assign(target.href);
+}
 const go=p=>location.hash=p;
 const panel=(value,label)=>`<div class="panel"><b>${value}</b><small>${label}</small></div>`;
 async function render(){
  const version=++generation;err.textContent='';
  try{
- const {player:p,demo}=await api('me'),r=p?await api('result'):null,guest=!p?.email;
+ const state=await api('me'),p=state.player,r=p?await api('result'):null,guest=!p?.email;
+ controllerUrl=state.controllerUrl;
  let page=location.hash.slice(1)||'entry',html='';
- if(['results','saved'].includes(page)&&!r)page=p?'ready':'entry';
+ if(page==='ready'||(['results','saved'].includes(page)&&!r))page='entry';
  if(page==='saved'&&guest)page='results';
- if(page==='entry'&&p)page='ready';
+ if(page==='entry'&&p?.email)page='returning';
  const save=guest?btn('Save My Progress','register','primary'):'';
  if(page==='entry')html=portal+'<h1>Your adventure begins here.</h1><p>Countless worlds. Endless possibilities.</p><form data-action="guest">'+field('nickname','Explorer name')+'<button class="primary">Play as Guest →</button></form><small>No account required.</small>'+btn('Create an account','register')+btn('Already an explorer? Log in','login','link');
- if(page==='ready')html=portal+'<h1>Welcome, '+safe(p?.nickname)+'</h1><p>Your player identity is ready.</p>'+(demo?'<form data-action="simulate"><button class="primary">Finish a demo round</button></form>':'<p>Waiting for the game connection.</p>')+(r?btn('View results','results'):'')+btn('View leaderboard','board')+'<form data-action="logout"><button class="link">Sign out</button></form>';
+ if(page==='returning')html=portal+'<h1>Welcome, '+safe(p.nickname)+'</h1><form data-action="play"><button class="primary">Play →</button></form>'+btn('View leaderboard','board')+'<form data-action="logout"><button class="link">Sign out</button></form>';
  if(page==='login'||page==='register'){const reg=page==='register';html='<div class="symbol">'+(reg?'✦':'↺')+'</div><h1>'+(reg?'Become an Explorer':'Welcome back')+'</h1><p>'+(reg?'Create an account to save your points.':'Log in to recover your progress.')+'</p><form data-action="'+page+'">'+(reg?field('nickname','Explorer name','text',p?.nickname||''):'')+field('email','Email','email')+field('password',reg?'Password (8+ characters)':'Password','password')+'<button class="primary">'+(reg?'Create Account':'Log in')+'</button></form>'+btn(reg?'Already an explorer? Log in':'New explorer? Create an account',reg?'login':'register','link')+btn('Back',r?'results':'entry','link')}
  if(page==='results')html='<small>ADVENTURE COMPLETE</small><div class="symbol">✦</div><p>You earned</p><div class="points" id="counter">'+format(r.points)+'</div><small>POINTS</small>'+panel('#'+r.placement,'In this game')+'<div class="pair">'+panel(r.weekly?'#'+r.weekly:'—','Weekly rank')+panel(r.monthly?'#'+r.monthly:'—','Monthly rank')+'</div>'+(guest?'<small>Guest ranks are provisional until saved.</small>'+save+btn('Already have an account? Log in','login','link'):'<p>✓ Progress saved</p>')+btn('View Leaderboard','board');
  if(page==='saved')html='<div class="symbol saved">✓</div><h1>Progress saved</h1><p>Your adventure is now part of the Lumora multiverse.</p>'+panel(format(r.points),'Points saved')+btn('View Leaderboard','board','primary')+btn('Back to results','results');
@@ -28,8 +35,11 @@ async function render(){
 }
 screen.onclick=e=>{const page=e.target.closest('button')?.dataset.page;if(page?.startsWith('period-')){period=page.slice(7);render()}else if(page)go(page)};
 screen.onsubmit=async e=>{e.preventDefault();const form=e.target,action=form.dataset.action,button=form.querySelector('button');button.disabled=true;err.textContent='';try{
- const data=Object.fromEntries(new FormData(form));if(action==='simulate')data.room=new URLSearchParams(location.search).get('room')||'';
+ if(action==='play'){enterGame();return}
+ const data=Object.fromEntries(new FormData(form));
  const before=['login','register'].includes(action)&&(await api('me')).player?await api('result'):null;
- await api(action,data);const next=action==='simulate'?'results':action==='logout'?'entry':before?'saved':'ready';if(location.hash==='#'+next)await render();else go(next);
+ await api(action,data);
+ if(action==='guest'||(action!=='logout'&&!before)){enterGame();return}
+ const next=action==='logout'?'entry':'saved';if(location.hash==='#'+next)await render();else go(next);
  }catch(e){err.textContent=e.message}finally{button.disabled=false}};
 window.onhashchange=render;render();
