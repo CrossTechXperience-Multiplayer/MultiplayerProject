@@ -1,8 +1,8 @@
 import { MARKERS, type MarkerDef, type Point } from '../../../config/markers.ts';
 import type { DetectedMarker } from './aruco.ts';
-import { apply, computeHomography } from './homography.ts';
+import { apply, computeHomography, type Homography } from './homography.ts';
 
-export type AimResult = Point & { conf: number; markerIds: number[] };
+export type AimResult = Point & { conf: number; markerIds: number[]; /** image -> map, when from the camera. */ homography?: Homography };
 
 /**
  * Aim point in map space from detected markers: homography from all corners of all known
@@ -28,5 +28,5 @@ export function computeAim(
   if (!H) return null;
   const p = apply(H, { x: width / 2, y: height / 2 });
   if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
-  return { x: p.x, y: p.y, conf: ids.length / markers.length, markerIds: ids.sort() };
+  return { x: p.x, y: p.y, conf: ids.length / markers.length, markerIds: ids.sort(), homography: H };
 }

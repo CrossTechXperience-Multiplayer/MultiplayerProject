@@ -31,7 +31,12 @@ export type ClientConfig = {
   filter: { minCutoff: number; beta: number; dCutoff: number };
   interpDelayMs: number;
   /** Requested camera frame rate and exposure compensation (EV, negative = shorter exposure, less blur). */
-  camera: { frameRate: number; exposureComp: number };
+  camera: { width: number; height: number; frameRate: number; exposureComp: number };
+  /**
+   * roi: detection zoom (analyse only the area around the screen, up to full camera resolution).
+   * camera: automatic real camera zoom (Android Chrome) so the screen fills ~target of the frame, up to max.
+   */
+  zoom: { roi: boolean; camera: boolean; target: number; max: number; roiMargin: number };
   /** Gyro bridging: keep the aim moving from the gyroscope for at most maxMs after markers are lost. 0 = off. */
   gyro: { maxMs: number };
   /** URL for the QR code; empty = display's own origin. */
