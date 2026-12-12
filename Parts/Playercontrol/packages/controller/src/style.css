@@ -11,6 +11,8 @@ html, body { margin: 0; height: 100%; background: #111; color: #eee; font: 16px 
 #status { position: fixed; top: env(safe-area-inset-top); left: 0; right: 0; display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: #0008; }
 #chip { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #fff; }
 #conn { margin-left: auto; font-size: 13px; opacity: .8; }
+#game { position: fixed; top: calc(env(safe-area-inset-top) + 40px); left: 0; right: 0; padding: 6px 12px; background: #0006; font-size: 15px; text-align: center; }
+#game:empty { display: none; }
 #debugToggle { position: fixed; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); padding: 8px 12px; border-radius: 8px; border: 0; background: #0009; color: #fff; }
 #debug { position: fixed; left: 8px; bottom: calc(56px + env(safe-area-inset-bottom)); padding: 8px; background: #000b; border-radius: 8px; font-size: 13px; }
 #debug pre { margin: 0 0 6px; font: 13px ui-monospace, monospace; }

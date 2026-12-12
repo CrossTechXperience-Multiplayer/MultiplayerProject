@@ -8,8 +8,35 @@ export type AimMsg = { x: number; y: number; conf: number; t: number };
 
 /** x, y: character feet in map space. vx, vy: velocity in map space per second (for the walk animation). */
 export type PlayerState = { id: string; name: string; color: string; x: number; y: number; vx: number; vy: number; conf: number };
+/** Game phases: lobby (vote) -> intro -> countdown -> play (balloons) -> results -> lobby. */
+export type Phase = 'lobby' | 'intro' | 'countdown' | 'play' | 'results';
+export type WorldInfo = { id: string; name: string; tagline: string; color: string };
+/** A portal pad in the lobby. x, y = centre, rx, ry = pad radii, all map space. */
+export type PortalState = { world: WorldInfo; x: number; y: number; rx: number; ry: number; votes: number; leading: boolean };
+/** A balloon; x, y = its weight on the floor (map space): walk onto it to pop. */
+export type BalloonState = { id: number; x: number; y: number; kind: 'normal' | 'gold'; color: string; points: number };
+export type RoundScore = { playerId: string; name: string; color: string; points: number };
+/** Totals across all rounds since the server started (leaderboard comes later). */
+export type TotalScore = { playerId: string; name: string; color: string; total: number; pops: number; gold: number; rounds: number; wins: number; best: number };
+export type MatchState = {
+  phase: Phase;
+  /** Seconds left in this phase; in the lobby the vote timer, null while nobody votes. */
+  timeLeft: number | null;
+  /** Lobby: the world that won; other phases: the world being played. */
+  world: WorldInfo | null;
+  portals: PortalState[];
+  balloons: BalloonState[];
+  /** This round, best first (play and results). */
+  scores: RoundScore[];
+  totals: TotalScore[];
+};
+
 /** t = server time in ms when the state was produced. */
-export type StateMsg = { t: number; players: PlayerState[] };
+export type StateMsg = { t: number; players: PlayerState[]; match: MatchState };
+/** A balloon was popped (sent reliably to the display, for the effect). x, y in map space. */
+export type PopMsg = { balloonId: number; playerId: string; kind: 'normal' | 'gold'; color: string; points: number; x: number; y: number };
+/** Per-player summary for the phone (~2/s and on phase changes). */
+export type StatusMsg = { phase: Phase; timeLeft: number | null; world: string | null; points: number; total: number; rank: number | null; players: number };
 
 export type ClientToServer = {
   join: (msg: JoinMsg) => void;
@@ -23,6 +50,8 @@ export type ServerToClient = {
   joined: (msg: JoinedMsg) => void;
   joinError: (msg: JoinErrorMsg) => void;
   state: (msg: StateMsg) => void;
+  pop: (msg: PopMsg) => void;
+  status: (msg: StatusMsg) => void;
 };
 
 /** Runtime settings served at GET /api/config. */

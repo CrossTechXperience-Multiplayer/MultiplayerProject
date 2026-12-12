@@ -108,6 +108,14 @@ export class PlayerMotion {
     pushOutside(this.target, this.keepout, bounds);
   }
 
+  /** Jump somewhere instantly (phase change), standing still. */
+  teleport(x: number, y: number): void {
+    this.pos = { x, y };
+    this.target = { x, y };
+    this.vel = { x: 0, y: 0 };
+    this.arrived = true;
+  }
+
   /** Stop where we are (e.g. the aim went stale). */
   halt(): void {
     this.target = { ...this.pos };

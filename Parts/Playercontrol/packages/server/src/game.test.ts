@@ -41,9 +41,10 @@ describe('Game', () => {
     const { id } = g.join('a', { name: 'A' }, 0) as JoinedMsg;
     expect(g.aim('a', { x: NaN, y: 0, conf: 1, t: 0 }, 0)).toBe(false);
     expect(g.aim('nobody', { x: 0, y: 0, conf: 1, t: 0 }, 0)).toBe(false);
+    const x0 = g.snapshot(0).players[0]!.x;
     g.aim('a', { x: 1, y: 0.5, conf: 1, t: 0 }, 0);
     g.step(0.1, 2000);
-    expect(g.snapshot(2000).players[0]!.x).toBe(0.5);
+    expect(g.snapshot(2000).players[0]!.x).toBe(x0);
     expect(g.snapshot(2000).players[0]!.conf).toBe(0);
     expect(g.players.get(id)).toBeDefined();
   });

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import {
   MARKER_KEEPOUT, PlayerMotion, WALK_BOUNDS, WORLD_H, WORLD_W, separation,
-  type AimMsg, type JoinErrorMsg, type JoinMsg, type JoinedMsg, type MotionParams, type StateMsg,
+  type AimMsg, type JoinErrorMsg, type JoinMsg, type JoinedMsg, type MotionParams, type PopMsg, type StateMsg, type StatusMsg,
 } from '@playercontrol/shared';
+import { MATCH, Match } from './match/match.ts';
 
 export type GameOptions = { maxPlayers: number; motion: MotionParams; aimTimeoutMs: number; graceMs: number };
 
@@ -30,9 +31,14 @@ export function sanitizeName(raw: unknown): string {
 /** Authoritative player state. Pure logic: no sockets, time is passed in. */
 export class Game {
   readonly players = new Map<string, Player>();
+  /** Lobby voting + balloon rounds. */
+  readonly match: Match;
   private bySocket = new Map<string, string>();
+  private pops: PopMsg[] = [];
 
-  constructor(private opts: GameOptions) {}
+  constructor(private opts: GameOptions, rnd: () => number = Math.random) {
+    this.match = new Match(rnd);
+  }
 
   /** Add a player, or reattach a disconnected one via rejoinId. */
   join(socketId: string, msg: Partial<JoinMsg>, now: number): JoinedMsg | JoinErrorMsg {
@@ -54,7 +60,7 @@ export class Game {
       name: this.uniqueName(sanitizeName(msg.name)),
       color: PALETTE.find((c) => !used.has(c)) ?? PALETTE[this.players.size % PALETTE.length]!,
       conf: 0,
-      motion: Object.assign(new PlayerMotion(WORLD_W / 2, WORLD_H / 2, this.opts.motion), { keepout: MARKER_KEEPOUT }),
+      motion: Object.assign(new PlayerMotion(MATCH.spawn.x + (this.players.size % 5 - 2) * 40, MATCH.spawn.y, this.opts.motion), { keepout: MARKER_KEEPOUT }),
       lastAimAt: -Infinity, socketId, leftAt: null,
     };
     this.players.set(p.id, p);
@@ -81,15 +87,36 @@ export class Game {
 
   /**
    * Advance dt seconds: characters walk toward their aim (PlayerMotion: ease in/out, crowd separation),
-   * stop when the aim is stale, and players whose grace period expired are dropped.
+   * stop when the aim is stale, and players whose grace period expired are dropped. Then the match runs
+   * (votes, balloons); its pops are queued for `takePops()`.
    */
   step(dt: number, now: number): void {
     for (const p of this.players.values()) {
-      if (p.leftAt !== null && now - p.leftAt > this.opts.graceMs) this.players.delete(p.id);
+      if (p.leftAt !== null && now - p.leftAt > this.opts.graceMs) { this.players.delete(p.id); this.match.removePlayer(p.id); }
       else if (now - p.lastAimAt > this.opts.aimTimeoutMs) p.motion.halt(); // stale aim: stop here
     }
     const all = [...this.players.values()].map((p) => p.motion);
     for (const m of all) m.update(dt, separation(m, all), WALK_BOUNDS);
+    const players = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, motion: p.motion, active: p.socketId !== null }));
+    for (const ev of this.match.step(dt, now, players)) {
+      this.pops.push({ balloonId: ev.balloonId, playerId: ev.playerId, kind: ev.kind, color: ev.color, points: ev.points, x: ev.at.x / WORLD_W, y: ev.at.y / WORLD_H });
+    }
+  }
+
+  /** Pops since the last call (for the display's effect). */
+  takePops(): PopMsg[] {
+    return this.pops.splice(0);
+  }
+
+  /** Phone summary for the player on this socket, or null if it has none. */
+  statusFor(socketId: string): StatusMsg | null {
+    const p = this.playerOf(socketId);
+    return p ? this.match.status(p.id, this.players.size) : null;
+  }
+
+  /** Socket ids of connected players. */
+  playerSockets(): string[] {
+    return [...this.players.values()].flatMap((p) => (p.socketId ? [p.socketId] : []));
   }
 
   /** State for the display. conf is 0 for disconnected players or stale aim. */
@@ -99,7 +126,7 @@ export class Game {
       x: m.pos.x / WORLD_W, y: m.pos.y / WORLD_H, vx: m.vel.x / WORLD_W, vy: m.vel.y / WORLD_H,
       conf: p.socketId === null || now - p.lastAimAt > this.opts.aimTimeoutMs ? 0 : p.conf,
     }));
-    return { t: now, players };
+    return { t: now, players, match: this.match.state() };
   }
 
   private playerOf(socketId: string): Player | undefined {

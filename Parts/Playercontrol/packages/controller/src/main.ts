@@ -1,5 +1,5 @@
 import { io, type Socket } from 'socket.io-client';
-import { AutoZoom, DEFAULT_AUTO_ZOOM, type ClientConfig, type ClientToServer, type ServerToClient } from '@playercontrol/shared';
+import { AutoZoom, DEFAULT_AUTO_ZOOM, type ClientConfig, type ClientToServer, type ServerToClient, type StatusMsg } from '@playercontrol/shared';
 import { onEachFrame, startCamera, type Camera } from './camera.ts';
 import { GyroIntegrator, requestMotionPermission } from './motion.ts';
 import { drawOverlay } from './overlay.ts';
@@ -9,6 +9,18 @@ import './style.css';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const video = $<HTMLVideoElement>('video'), overlay = $<HTMLCanvasElement>('overlay');
 const ID_KEY = 'playercontrol.playerId', NAME_KEY = 'playercontrol.name';
+
+/** One line on the phone: what's happening and your points. */
+function statusLine(s: StatusMsg): string {
+  const total = s.rank ? ` · overall #${s.rank} (${s.total} pts)` : '';
+  switch (s.phase) {
+    case 'lobby': return `Lobby: stand on a portal to vote${s.timeLeft !== null ? ` · ${s.timeLeft} s` : ''}${total}`;
+    case 'intro':
+    case 'countdown': return `Get ready: ${s.world ?? ''} · Balloon Pop`;
+    case 'play': return `Pop balloons! ${s.timeLeft ?? ''} s · your points: ${s.points}`;
+    case 'results': return `Round over · you scored ${s.points}${total}`;
+  }
+}
 
 const cfg: ClientConfig = await fetch('/api/config').then((r) => r.json());
 $<HTMLInputElement>('name').value = localStorage.getItem(NAME_KEY) ?? '';
@@ -58,6 +70,7 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
     $('who').textContent = j.name;
   });
   socket.on('joinError', (e) => { $('conn').textContent = e.reason; });
+  socket.on('status', (s) => { $('game').textContent = statusLine(s); });
 
   onEachFrame(video, () => {
     const now = performance.now();

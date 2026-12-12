@@ -1,6 +1,6 @@
 # Playercontrol API
 
-Phone aims its camera at the display, finds the 4 ArUco markers, computes where the crosshair points on the map, and the server walks that player's character there.
+Phone aims its camera at the display, finds the 4 ArUco markers, computes where the crosshair points on the map, and the server walks that player's character there. The server also runs the game: lobby voting on portals, then a balloon popping round, with scores.
 
 ## Run
 
@@ -38,7 +38,9 @@ Types live in `packages/shared/src/types.ts`.
 | phone → server | `aim` | `{ x, y, conf, t }` | Map space 0..1. `conf` = visible markers / 4, or `GYRO_CONF` (0.1) while gyro bridging. `t` = phone ms. Volatile, at most `AIM_HZ`/s, only while camera or gyro gives an aim. Server ignores invalid values and clamps to 0..1. |
 | phone → server | `rtt` | ack callback | Round-trip probe; server acks immediately. |
 | display → server | `joinDisplay` | none | Joins room `display`. |
-| server → display | `state` | `{ t, players: [{ id, name, color, x, y, vx, vy, conf }] }` | Every tick (`TICK_HZ`), volatile (dropped rather than queued). `x, y` = the character's feet, `vx, vy` = its velocity (map space per second, drives the walk animation). `conf` = 0 when the aim is stale or the player is disconnected. |
+| server → display | `state` | `{ t, players: [{ id, name, color, x, y, vx, vy, conf }], match }` | Every tick (`TICK_HZ`), volatile (dropped rather than queued). `x, y` = the character's feet, `vx, vy` = its velocity (map space per second, drives the walk animation). `conf` = 0 when the aim is stale or the player is disconnected. `match` = `MatchState`: `phase` (`lobby` → `intro` → `countdown` → `play` → `results` → `lobby`), `timeLeft` (s; lobby: vote timer, `null` while nobody votes), `world`, `portals` (lobby: `{ world, x, y, rx, ry, votes, leading }`), `balloons` (play: `{ id, x, y, kind, color, points }`, x/y = the weight on the floor), `scores` (this round, best first), `totals` (all rounds since the server started). Positions in map space. |
+| server → display | `pop` | `{ balloonId, playerId, kind, color, points, x, y }` | One per popped balloon, reliable (not volatile), for the effect. |
+| server → phone | `status` | `{ phase, timeLeft, world, points, total, rank, players }` | Twice a second and right after `joined`. `points` = this round, `total`/`rank` = overall (rank `null` before the first round). |
 
 ## Server behaviour (`packages/server/src/game.ts`, class `Game`)
 
@@ -49,7 +51,19 @@ Types live in `packages/shared/src/types.ts`.
 | `disconnect(socketId, now)` | Keep the player for the grace period. |
 | `step(dt, now)` | Walk each character toward its aim with `PlayerMotion` (ease in/out, stop dead zone, crowd separation, inside `WALK_BOUNDS`, never in `MARKER_KEEPOUT`). Stops a character when its aim is stale. Removes players whose grace period has expired. |
 | `snapshot(now)` | `StateMsg` for the display. |
+| `takePops()` | Pops since the last call (as `PopMsg`), sent to the display each tick. |
+| `statusFor(socketId)`, `playerSockets()` | Phone summary for a socket; sockets of connected players. |
 | `sanitizeName(raw)` | Strip control chars, trim, max 16, default `Player`. |
+
+## Game rules (`packages/server/src/match/`, pure, tested; from `Parts/PlayerMovement`)
+
+| Export | Does |
+|---|---|
+| `Match(rnd?)` (`match.ts`) | Phase machine, run inside `Game.step`: `step(dt, now, players) → PopEvent[]`, `state() → MatchState`, `status(playerId, playerCount) → StatusMsg`, `removePlayer(id)`, `scoreboard`. Lobby until a portal opens, then `intro` (`MATCH.introS` 1.2 s), `countdown` (3 s), `play` (`BALLOON.roundSeconds` 45 s), `results` (8 s), back to a lobby with 4 new portals. Characters are regrouped at `MATCH.spawn` (below the portals, above the QR code) when the lobby and the intro start. Only connected players vote and pop. |
+| `VoteRound(rnd?)`, `VOTE`, `PAD` (`lobby.ts`) | 4 random portals from `WORLDS` on a row (y 520). Feet within `padR` (110, on the floor) = a vote. `update(dt, feet) → WorldInfo \| null`: the 20 s timer runs only while someone votes, drops to 3 s when everyone is on the same portal; most votes wins, ties random. |
+| `BalloonRound(area, rnd?)`, `BALLOON` (`balloons.ts`) | `start(now, players)`, `update(now, players) → PopEvent[]`, `ranking()`, `balloons`, `pops`, `scores`. Feet within `popRadius` (46) of a weight pops it. `target(n)` = 4..12 balloons up at once, one spawn per 550 ms, 10% gold (3 points, else 1). Spawns inside `WALK_BOUNDS`, 40 away from the marker keep-out zones, apart from other balloons and players. |
+| `Scoreboard` (`scoreboard.ts`) | `recordRound(result, colors)`, `ranking()` (total, then wins, then pops), `remove(id)`, `history` (every round with every pop). In memory only: the leaderboard comes later. |
+| `WORLDS` (`worlds.ts`) | The 10 Lumora worlds: `{ id, name, tagline, color }`. |
 
 ## Shared (`packages/shared/src`, imported as `@playercontrol/shared`)
 
@@ -67,7 +81,7 @@ Types live in `packages/shared/src/types.ts`.
 | `AutoZoom(opts)`, `DEFAULT_AUTO_ZOOM` | Camera zoom controller: `next(nowMs, zoom, fraction \| null, markers = 4) → newZoom \| null`. Aims for `target` with a dead band (0.28–0.5), at most ×1.3 per 400 ms. Zooms in only with all 4 markers; zooms out after markers are missing for 0.7 s (`partialMs`) or the screen is lost for 1.5 s. |
 | `GyroAimModel` | Learns aim delta ≈ W · gyro rotation (2x2, recursive least squares with forgetting) while markers are visible. `update(rot, aimDelta)`, `predict(rot)`, `ready`, `samples`, `gains`. |
 | `AimFusion(maxMs)` | `step(nowMs, cameraAim \| null, rot \| null) → FusedAim \| null`. Camera aims pass through and teach the model. When markers are lost: last camera aim + predicted motion, `source: 'gyro'`, `conf = GYRO_CONF`, for at most `maxMs`. |
-| `PlayerMotion(x, y, params?)`, `separation(m, all)`, `MOTION`, `WALK_THRESHOLD`, `WALK_BOUNDS`, `WORLD_W`, `WORLD_H`, `VIEW` (`motion.ts`) | Character movement from `Parts/PlayerMovement`, in world units (1 = 1 px of the 1920x1080 map). `setTarget(x, y, bounds?)` (clamped into bounds and pushed out of `keepout`), `halt()`, `update(dt, push, bounds)`, `pos`, `vel`, `speed`, `keepout` (areas it slides along instead of entering). "Arrive" steering up to `maxSpeed` (`MOVE_SPEED`, 380/s), easing with `acceleration` (`MOVE_ACCEL`, 9), dead zone `arriveRadius`/`restartRadius` against twitching. `separation` pushes characters within 64 apart. No filter inside: the phone already smooths the aim. |
+| `PlayerMotion(x, y, params?)` (also `teleport(x, y)`), `separation(m, all)`, `MOTION`, `WALK_THRESHOLD`, `WALK_BOUNDS`, `WORLD_W`, `WORLD_H`, `VIEW` (`motion.ts`) | Character movement from `Parts/PlayerMovement`, in world units (1 = 1 px of the 1920x1080 map). `setTarget(x, y, bounds?)` (clamped into bounds and pushed out of `keepout`), `halt()`, `update(dt, push, bounds)`, `pos`, `vel`, `speed`, `keepout` (areas it slides along instead of entering). "Arrive" steering up to `maxSpeed` (`MOVE_SPEED`, 380/s), easing with `acceleration` (`MOVE_ACCEL`, 9), dead zone `arriveRadius`/`restartRadius` against twitching. `separation` pushes characters within 64 apart. No filter inside: the phone already smooths the aim. |
 | `MARKER_KEEPOUT`, `CHARACTER_BOX`, `pushOutside(p, keepout, bounds)` (`motion.ts`) | Areas around the 4 markers (incl. quiet zone) where feet may not go, grown by the character's on-screen size (`CHARACTER_BOX`: ring half-width 48, 16 below the feet, sprite + name 160 above), so no character is ever hidden under a marker. Aiming at a marker sends the character to the nearest free spot. `pushOutside` moves a point to the nearest edge that is still inside bounds and returns the pushed axis. Change `CHARACTER_BOX` if the sprite size in `CharacterView` (`SPRITE_H`) changes. |
 | `OneEuroFilter`, `OneEuro2D` | One Euro smoothing: `filter(v, tSeconds)`, `setParams()`, `reset()`. |
 | `arucoCjs()` (`vite-plugin-aruco.ts`) | Vite plugin that wraps js-aruco2 (which exports via top-level `this`) so the browser bundle works. |
@@ -78,12 +92,14 @@ Types live in `packages/shared/src/types.ts`.
 - `motion.ts`: `requestMotionPermission()` (iOS needs it inside the Join tap) and `GyroIntegrator` (`start()`, `take()` = rotation in radians since the last call, `null` if no gyro events for 200 ms).
 - `tracker.ts`: `AimTracker.process(video, nowMs, rot)` detects with `RoiDetector` (canvas `drawImage` crop), computes the aim, fuses it with the gyro (`AimFusion`), filters it, and resets the filter after the aim has been lost for 500 ms. Also returns the analysed region, the screen fraction and marker count (used by `AutoZoom` in `main.ts`) and the marker size in pixels.
 - `overlay.ts`: `drawOverlay(canvas, result)` draws the debug marker outlines.
+- `main.ts` also shows one game line under the status bar from `status` (phase, timer, own points, overall rank).
 
 ## Display (`packages/display/src`)
 
 - `interp.ts`: `Interpolator` renders `INTERP_DELAY_MS` behind the newest state using server timestamps, and never extrapolates.
 - `main.ts`: a Phaser game (1920x1080, letterboxed to 16:9) with `StageScene`, plus a 2D overlay canvas (device resolution) for markers, grid and targets, and the HTML QR code and info line.
-- `stage.ts`: `StageScene(players)` draws the floor and one `CharacterView` per player from the interpolated state. Characters pop in when a player joins and out when they leave.
+- `stage.ts`: `StageScene({ players, match, takePops })` draws the floor, one `CharacterView` per player from the interpolated state (they pop in on join and out on leave), and the match through `GameView`.
+- `gameView.ts`: **placeholder** match rendering, meant to be replaced by the real layout: portals (ellipse, name, votes), balloons (weight, string, circle), pop effect, timer/phase line, results board. `update(matchState)`, `pop(popMsg)`. The QR code shows only in the lobby (`main.ts`).
 - `characters/CharacterView.ts`: walking character from `Parts/PlayerMovement` (rigged hero sprite: steps, lean, dust, arrival hop, squash, idle sway; tune in `ANIM`). `update(pose, dt, nowMs)` with `Pose = { pos, vel, lost }` in world units. A ring in the player's colour, a name tag, and a "point at the screen" hint while `conf` = 0.
 - `characters/skins.ts`: `SKINS`, `preloadSkins(scene)`, `getRig`, `skinFor(playerId)` (stable skin per player). Sprites in `packages/display/public/sprites/`; make new ones with `Parts/PlayerMovement/tools/cutout.py`.
 - `render.ts`: `mapRect` (16:9 letterbox), `drawMarkers` (pixel-snapped, on top of the characters), `drawGrid`, `drawTargets`, `targetError`.
@@ -96,7 +112,7 @@ See `.env.example`; every value is commented there. Server-side: `PORT`, `HTTPS`
 
 | Command | Does |
 |---|---|
-| `npm test` | Vitest: homography, One Euro filter, aim on synthetic perspective frames using the real detector (also with 8-16 px motion blur and far markers), detection zoom on a far-away screen in a 1080p frame, auto zoom, gyro model and fusion, character movement, game rules, interpolation. |
+| `npm test` | Vitest: homography, One Euro filter, aim on synthetic perspective frames using the real detector (also with 8-16 px motion blur and far markers), detection zoom on a far-away screen in a 1080p frame, auto zoom, gyro model and fusion, character movement, game rules, voting, balloons, scoreboard, full match cycle, interpolation. |
 | `npm run typecheck` | `tsc` over all packages. |
 | `npm run markers [-- --quiet 2]` | Printable SVGs in `tools/out/`. |
 | `npm run load-test -- --url https://localhost:8443 --phones 20 --seconds 30` | Bots + one display client. Reports state rate, state age, gaps and lag build-up. |
