@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { WORLD_H, WORLD_W, type BalloonState, type MatchState, type PopMsg } from '@playercontrol/shared';
+import { PortalView } from './portalView.ts';
 
 /**
  * PLACEHOLDER rendering of the match (portals, balloons, timer, scores). No layout on purpose:
@@ -13,22 +14,20 @@ const BALLOON_HOVER = 62;
 const TEXT = { fontFamily: 'system-ui, sans-serif', fontSize: '22px', color: '#ffffff', stroke: '#000000', strokeThickness: 4 };
 
 export class GameView {
-  private portals: Phaser.GameObjects.Graphics;
-  private portalLabels: Phaser.GameObjects.Text[] = [];
+  private portals: PortalView[] = [];
   private balloons = new Map<number, Phaser.GameObjects.Container>();
   private hud: Phaser.GameObjects.Text;
   private board: Phaser.GameObjects.Text;
 
   constructor(private scene: Phaser.Scene) {
-    this.portals = scene.add.graphics().setDepth(1); // on the floor, under the characters
     this.hud = scene.add.text(WORLD_W / 2, 70, '', { ...TEXT, fontSize: '34px', align: 'center' }).setOrigin(0.5, 0).setDepth(10_000);
     this.board = scene.add.text(WORLD_W / 2, 460, '', { ...TEXT, fontSize: '20px', align: 'left', backgroundColor: '#000000aa', padding: { x: 12, y: 8 } })
       .setOrigin(0.5, 0).setDepth(10_000);
   }
 
-  update(m: MatchState | null): void {
+  update(m: MatchState | null, dt: number): void {
     if (!m) return;
-    this.drawPortals(m);
+    this.syncPortals(m, dt);
     this.syncBalloons(m.phase === 'play' ? m.balloons : []);
     this.hud.setText(hudText(m));
     this.board.setText(boardText(m)).setVisible(m.phase === 'results');
@@ -43,16 +42,17 @@ export class GameView {
     this.scene.tweens.add({ targets: t, y: t.y - 60, alpha: 0, duration: 900, onComplete: () => t.destroy() });
   }
 
-  private drawPortals(m: MatchState): void {
-    const g = this.portals.clear();
-    m.portals.forEach((p, i) => {
-      const c = toPx(p.x, p.y), rx = p.rx * WORLD_W, ry = p.ry * WORLD_H;
-      g.fillStyle(hex(p.world.color), p.leading ? 0.55 : p.votes ? 0.35 : 0.18).fillEllipse(c.x, c.y, rx * 2, ry * 2);
-      g.lineStyle(p.leading ? 6 : 3, hex(p.world.color), 1).strokeEllipse(c.x, c.y, rx * 2, ry * 2);
-      const label = (this.portalLabels[i] ??= this.scene.add.text(0, 0, '', { ...TEXT, align: 'center' }).setOrigin(0.5, 0).setDepth(2));
-      label.setPosition(c.x, c.y + ry + 6).setText(`${p.world.name}\n${p.votes} vote${p.votes === 1 ? '' : 's'}`).setVisible(true);
-    });
-    for (let i = m.portals.length; i < this.portalLabels.length; i++) this.portalLabels[i]!.setVisible(false);
+  /** One PortalView per portal; rebuilt when a new lobby shows other worlds. */
+  private syncPortals(m: MatchState, dt: number): void {
+    const ids = m.portals.map((p) => p.world.id).join();
+    if (ids !== this.portals.map((v) => v.worldId).join()) {
+      this.portals.forEach((v) => v.destroy());
+      this.portals = m.portals.map((p) => {
+        const c = toPx(p.x, p.y);
+        return new PortalView(this.scene, p, c.x, c.y, p.rx * WORLD_W, p.ry * WORLD_H);
+      });
+    }
+    m.portals.forEach((p, i) => this.portals[i]!.update(p, dt));
   }
 
   private syncBalloons(list: readonly BalloonState[]): void {

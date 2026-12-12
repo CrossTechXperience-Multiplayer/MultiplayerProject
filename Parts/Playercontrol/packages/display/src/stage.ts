@@ -36,7 +36,7 @@ export class StageScene extends Phaser.Scene {
   update(_time: number, deltaMs: number): void {
     const dt = Math.min(deltaMs / 1000, 0.05);
     const now = this.time.now;
-    this.matchView.update(this.feed.match());
+    this.matchView.update(this.feed.match(), dt);
     for (const pop of this.feed.takePops()) this.matchView.pop(pop);
     const seen = new Set<string>();
     for (const p of this.feed.players()) {

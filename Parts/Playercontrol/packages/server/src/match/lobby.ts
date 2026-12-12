@@ -12,9 +12,9 @@ export const VOTE = {
   unanimousSeconds: 3,
   portals: 4,
   padR: 110, // pad radius on the floor (on screen: padR wide, padR * squash tall)
-  y: 520, // portal row: between the top markers' keep-out and the QR code
-  x0: 330,
-  dx: 420,
+  y: 560, // portal row (pad centres): arch + name above stay below the top markers, pads above the spawn and QR code
+  x0: 360,
+  dx: 400,
 };
 
 export type Portal = { world: WorldInfo; x: number; y: number };
