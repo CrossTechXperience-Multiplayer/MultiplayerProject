@@ -10,7 +10,7 @@ const FONT = 'Inter, system-ui, sans-serif';
 export type Pose = { pos: Vec; vel: Vec; lost: boolean };
 
 /** On-screen height of a sprite character, in px. */
-const SPRITE_H = 125;
+const SPRITE_H = 125; // keep CHARACTER_BOX in shared/motion.ts in step (markers keep-out)
 
 /** Animation feel. All the "juice" numbers in one place. */
 const ANIM = {

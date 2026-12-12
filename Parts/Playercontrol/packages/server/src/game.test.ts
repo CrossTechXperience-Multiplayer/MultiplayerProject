@@ -33,7 +33,7 @@ describe('Game', () => {
     }
     const s = g.snapshot(0).players[0]!;
     expect(maxVx).toBeLessThanOrEqual(MOTION.maxSpeed + 1e-6);
-    expect(s.x * WORLD_W).toBeCloseTo(WALK_BOUNDS.maxX, 3);
+    expect(WALK_BOUNDS.maxX - s.x * WORLD_W).toBeLessThan(MOTION.arriveRadius); // aim clamped to the edge
   });
 
   it('ignores invalid aim and stops on stale aim', () => {

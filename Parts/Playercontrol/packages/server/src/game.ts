@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  PlayerMotion, WALK_BOUNDS, WORLD_H, WORLD_W, separation,
+  MARKER_KEEPOUT, PlayerMotion, WALK_BOUNDS, WORLD_H, WORLD_W, separation,
   type AimMsg, type JoinErrorMsg, type JoinMsg, type JoinedMsg, type MotionParams, type StateMsg,
 } from '@playercontrol/shared';
 
@@ -54,7 +54,7 @@ export class Game {
       name: this.uniqueName(sanitizeName(msg.name)),
       color: PALETTE.find((c) => !used.has(c)) ?? PALETTE[this.players.size % PALETTE.length]!,
       conf: 0,
-      motion: new PlayerMotion(WORLD_W / 2, WORLD_H / 2, this.opts.motion),
+      motion: Object.assign(new PlayerMotion(WORLD_W / 2, WORLD_H / 2, this.opts.motion), { keepout: MARKER_KEEPOUT }),
       lastAimAt: -Infinity, socketId, leftAt: null,
     };
     this.players.set(p.id, p);

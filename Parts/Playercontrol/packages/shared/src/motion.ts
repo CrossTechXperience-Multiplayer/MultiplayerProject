@@ -4,7 +4,7 @@
  * The server runs this; the display only renders the result.
  * Change from the original: no One Euro filter here, the phone already smooths the aim.
  */
-import { MAP_ASPECT } from '../../../config/markers.ts';
+import { MAP_ASPECT, MARKERS, MARKER_QUIET } from '../../../config/markers.ts';
 
 export const WORLD_H = 1080;
 export const WORLD_W = Math.round(WORLD_H * MAP_ASPECT);
@@ -42,7 +42,51 @@ export const WALK_THRESHOLD = 25;
 /** Feet stay inside this area: room above for the sprite and name, a small margin elsewhere. */
 export const WALK_BOUNDS: Bounds = { minX: 40, maxX: WORLD_W - 40, minY: 150, maxY: WORLD_H - 20 };
 
+/**
+ * Space a character takes on screen around its feet (world units), matching the display's CharacterView:
+ * colour ring half-width / below the feet, and sprite + name tag above the feet.
+ */
+export const CHARACTER_BOX = { halfW: 48, below: 16, above: 160 };
+
+/**
+ * Areas the feet may not enter, so no part of a character is ever hidden under a marker
+ * (marker + white quiet zone, grown by CHARACTER_BOX).
+ */
+export const MARKER_KEEPOUT: readonly Bounds[] = MARKERS.map((m) => {
+  const q = MARKER_QUIET * WORLD_H;
+  const xs = m.corners.map((c) => c.x * WORLD_W), ys = m.corners.map((c) => c.y * WORLD_H);
+  return {
+    minX: Math.min(...xs) - q - CHARACTER_BOX.halfW,
+    maxX: Math.max(...xs) + q + CHARACTER_BOX.halfW,
+    minY: Math.min(...ys) - q - CHARACTER_BOX.below,
+    maxY: Math.max(...ys) + q + CHARACTER_BOX.above,
+  };
+});
+
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+const inside = (p: Vec, r: Bounds) => p.x > r.minX && p.x < r.maxX && p.y > r.minY && p.y < r.maxY;
+
+/**
+ * Move p to the nearest point outside every keep-out area that is still inside bounds.
+ * Returns which axis was pushed ('x' | 'y'), or null when p was already free.
+ */
+export function pushOutside(p: Vec, keepout: readonly Bounds[], bounds: Bounds): 'x' | 'y' | null {
+  let axis: 'x' | 'y' | null = null;
+  for (const r of keepout) {
+    if (!inside(p, r)) continue;
+    const exits = [
+      { axis: 'x' as const, v: r.minX, d: p.x - r.minX, ok: r.minX >= bounds.minX },
+      { axis: 'x' as const, v: r.maxX, d: r.maxX - p.x, ok: r.maxX <= bounds.maxX },
+      { axis: 'y' as const, v: r.minY, d: p.y - r.minY, ok: r.minY >= bounds.minY },
+      { axis: 'y' as const, v: r.maxY, d: r.maxY - p.y, ok: r.maxY <= bounds.maxY },
+    ].filter((e) => e.ok);
+    const best = exits.sort((a, b) => a.d - b.d)[0];
+    if (!best) continue;
+    p[best.axis] = best.v;
+    axis = best.axis;
+  }
+  return axis;
+}
 
 export class PlayerMotion {
   pos: Vec;
@@ -56,8 +100,12 @@ export class PlayerMotion {
     this.target = { x, y };
   }
 
-  setTarget(x: number, y: number): void {
-    this.target = { x, y };
+  /** Areas the character cannot enter (it slides along their edges). The target is moved out of them too. */
+  keepout: readonly Bounds[] = [];
+
+  setTarget(x: number, y: number, bounds: Bounds = WALK_BOUNDS): void {
+    this.target = { x: clamp(x, bounds.minX, bounds.maxX), y: clamp(y, bounds.minY, bounds.maxY) };
+    pushOutside(this.target, this.keepout, bounds);
   }
 
   /** Stop where we are (e.g. the aim went stale). */
@@ -99,6 +147,10 @@ export class PlayerMotion {
 
     this.pos.x = clamp(this.pos.x + this.vel.x * dt, bounds.minX, bounds.maxX);
     this.pos.y = clamp(this.pos.y + this.vel.y * dt, bounds.minY, bounds.maxY);
+
+    // Keep-out areas: step back to the edge and drop the velocity into it, so the character slides along.
+    const hit = pushOutside(this.pos, this.keepout, bounds);
+    if (hit) this.vel[hit] = 0;
   }
 }
 

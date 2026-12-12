@@ -17,7 +17,7 @@ Read this first, then `CLAUDE.md` (rules and architecture) and `docs/API.md` (al
 | Tracking while moving (motion blur fixes + gyro bridging) | Works well (owner test) |
 | Distance (detection zoom + camera zoom) | Built and tested synthetically and in a desktop browser. **Owner phone test pending** |
 | Latency defaults (speed cap, filter, 60 Hz tick, 35 ms interp) + smaller markers (0.18) + camera zoom corner fix (target 0.4, max 3, zoom in only with 4 markers) | Branch `playercontrol/latency-markers`, synthetic tests + load test pass. **Owner phone test pending** |
-| Characters instead of dots: server runs `PlayerMotion`, display renders walking hero sprites with Phaser (from `Parts/PlayerMovement`) | Branch `playercontrol/characters`, tests + build + browser check. **Owner phone test pending** |
+| Characters instead of dots: server runs `PlayerMotion`, display renders walking hero sprites with Phaser (from `Parts/PlayerMovement`); characters can't walk behind the markers (`MARKER_KEEPOUT`) | Branch `playercontrol/characters`, tests + build + browser check. **Owner phone test pending** |
 | Real-device measurements (accuracy, range, angles, latency, 20 phones) | TODO, see `docs/REPORT.md` |
 
 ## Branches / PRs (CrossTechXperience-Multiplayer/MultiplayerProject)
