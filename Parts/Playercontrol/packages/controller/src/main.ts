@@ -63,7 +63,7 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
     const now = performance.now();
     last = tracker.process(video, now, gyro.take());
     if (last && autoZoom && camZoomOn) {
-      const z = autoZoom.next(now, camera.zoom, last.screen?.fraction ?? null);
+      const z = autoZoom.next(now, camera.zoom, last.screen?.fraction ?? null, last.screen?.markers ?? 0);
       if (z !== null) void camera.setZoom(z);
     }
     stats.frames++;

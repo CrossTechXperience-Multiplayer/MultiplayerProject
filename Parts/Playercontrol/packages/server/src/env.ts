@@ -35,7 +35,7 @@ export const env = {
     },
     zoom: {
       roi: bool('ZOOM_ROI', true), camera: bool('ZOOM_CAMERA', true),
-      target: num('ZOOM_TARGET', 0.65), max: num('ZOOM_MAX', 4), roiMargin: num('ROI_MARGIN', 0.25),
+      target: num('ZOOM_TARGET', 0.4), max: num('ZOOM_MAX', 3), roiMargin: num('ROI_MARGIN', 0.25),
     },
     gyro: { maxMs: num('GYRO_MAX_MS', 1000) },
     publicUrl: process.env.PUBLIC_URL || '',

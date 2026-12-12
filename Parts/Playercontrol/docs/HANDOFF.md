@@ -16,13 +16,13 @@ Read this first, then `CLAUDE.md` (rules and architecture) and `docs/API.md` (al
 | Phone → aim → dot on display (1 to 20 phones) | Works. Owner tested it on a phone |
 | Tracking while moving (motion blur fixes + gyro bridging) | Works well (owner test) |
 | Distance (detection zoom + camera zoom) | Built and tested synthetically and in a desktop browser. **Owner phone test pending** |
-| Latency defaults (speed cap, filter, 60 Hz tick, 35 ms interp) + smaller markers (0.18) | Branch `playercontrol/latency-markers`, synthetic tests + load test pass. **Owner phone test pending** |
+| Latency defaults (speed cap, filter, 60 Hz tick, 35 ms interp) + smaller markers (0.18) + camera zoom corner fix (target 0.4, max 3, zoom in only with 4 markers) | Branch `playercontrol/latency-markers`, synthetic tests + load test pass. **Owner phone test pending** |
 | Real-device measurements (accuracy, range, angles, latency, 20 phones) | TODO, see `docs/REPORT.md` |
 
 ## Branches / PRs (CrossTechXperience-Multiplayer/MultiplayerProject)
 - `main`: prototype + motion fixes (PR #2 merged, PR #1 closed as superseded).
 - `playercontrol/zoom`: detection zoom + camera zoom + this handoff. Its PR goes into `main`.
-- `playercontrol/latency-markers`: lower delay + marker size 0.18 (on top of `playercontrol/zoom`).
+- `playercontrol/latency-markers`: lower delay + marker size 0.18 + camera zoom corner fix (on top of `playercontrol/zoom`).
 - Start new work on a fresh branch from `main` (or from `playercontrol/zoom` until that's merged).
 - `gh pr edit` fails on this repo (Projects classic deprecation). Use the REST API instead, e.g. `gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -f base=main`.
 

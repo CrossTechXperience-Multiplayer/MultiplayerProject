@@ -39,7 +39,7 @@ Synthetic 1080p frames, markers found per frame (detection zoom needs 2-3 frames
 | Full frame at 640 px (old way) | 4 | 3 | 0 | 0 | 0 | 0 | 0 | 0 |
 | Detection zoom, after locking on | 4 | 4 | 4 | 4 | 4 | 4 | 0-2 | 1-2 |
 
-So detection zoom roughly doubles the range (about 12% → 6% of the frame). Below about 6% a marker cell is under 3 real pixels, and only more real pixels help. That's what camera zoom adds: up to `ZOOM_MAX` (4x) on top, if the phone supports it.
+So detection zoom roughly doubles the range (about 12% → 6% of the frame). Below about 6% a marker cell is under 3 real pixels, and only more real pixels help. That's what camera zoom adds: up to `ZOOM_MAX` (3x since the corner fix) on top, if the phone supports it.
 
 Also tried: a wider white border (0.07) made the result steadier at distance but broke the 16 px blur case, so it stays at 0.04.
 
@@ -73,6 +73,12 @@ Synthetic sweep (same frames as above). Blur on 640 px frames with the screen fi
 Rule of thumb: a marker needs about 24 camera pixels (6 cells × 4 px), and it is lost once the blur is about 1 cell wide. Both limits scale with the size. In real units, with a typical phone camera at 1080p and no camera zoom: **marker side ≥ about 1.8% of the viewing distance** (3 m → 5.5 cm, 5 m → 9 cm). Camera zoom divides that by up to `ZOOM_MAX`. Aim accuracy stays under 0.5% whenever all 4 markers are found, because the 4 markers are spread over the whole screen.
 
 Choice: 0.18 (half the area of 0.26). Range drops from about 4% to 7% of the frame (camera zoom covers part of it), and blur tolerance from 16 to 8-12 px (gyro bridging covers part of it). 0.15 works too if fast swings stay OK on the phone. Change `MARKER_SIZE` in `config/markers.ts` and rebuild.
+
+## Camera zoom at corners (owner report: zooms in too much, especially aiming at a corner)
+
+Cause: zoom is centred on the crosshair. With `ZOOM_TARGET` 0.65, aiming at a corner puts the far side of the screen 0.65 of the frame away from the centre, but only 0.5 fits, so 3 markers leave the view. The screen size was then extrapolated from 1 small marker, which is noisy, and could trigger even more zoom (owner screenshot: 1 marker visible, dot clearly off the crosshair).
+
+Fix: zoom in only while all 4 markers are seen; zoom out step by step when markers have been missing for 0.7 s; target 0.4 with dead band 0.28–0.5 (all 4 markers stay in the frame at any corner up to about 0.45); `ZOOM_MAX` 4 → 3.
 
 ## To measure on real devices (TODO)
 
