@@ -1,0 +1,6 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="110" height="166" viewBox="0 0 110 166" fill="none" xmlns="http://www.w3.org/2000/svg">
+<mask id="stroke0_0_16" fill="white">
+<path d="M110 83C110 128.84 85.3757 166 55 166C24.6243 166 0 128.84 0 83C0 37.1604 24.6243 0 55 0C85.3757 0 110 37.1604 110 83Z"/>
+</mask>
+<ellipse id="Gold ring" cx="55" cy="83" rx="55" ry="83" stroke-width="6" stroke="#E1BE79" mask="url(#stroke0_0_16)"/>
+</svg>
