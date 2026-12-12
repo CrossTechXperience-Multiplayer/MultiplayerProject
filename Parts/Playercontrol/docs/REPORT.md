@@ -28,13 +28,28 @@ Allowing more wrong bits made no difference: blur breaks the square outline befo
 2. Coarser 4x4 markers, larger (0.26 of height), and a second, wider threshold pass.
 3. Gyro bridging: while the markers are visible, the phone learns how rotation moves the aim. When they're lost, the aim keeps moving from the gyroscope for up to 1 s (crosshair turns blue).
 
+## Distance (owner report: detection gets harder when walking far away)
+
+Cause: the frame was shrunk to 640 px wide before detection, so far away each marker cell became about 2 px. Fix: capture at 1080p, add *detection zoom* (analyse only the area around the screen at full resolution, plus 2x enlargement when a marker is missing), and add automatic *camera zoom* (Android).
+
+Synthetic 1080p frames, markers found per frame (detection zoom needs 2-3 frames to find the screen first):
+
+| Screen width in frame | 14% | 12% | 10% | 8% | 7% | 6% | 5% | 4% |
+|---|---|---|---|---|---|---|---|---|
+| Full frame at 640 px (old way) | 4 | 3 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Detection zoom, after locking on | 4 | 4 | 4 | 4 | 4 | 4 | 0-2 | 1-2 |
+
+So detection zoom roughly doubles the range (about 12% → 6% of the frame). Below about 6% a marker cell is under 3 real pixels, and only more real pixels help. That's what camera zoom adds: up to `ZOOM_MAX` (4x) on top, if the phone supports it.
+
+Also tried: a wider white border (0.07) made the result steadier at distance but broke the 16 px blur case, so it stays at 0.04.
+
 ## To measure on real devices (TODO)
 
 | What | How | Result |
 |---|---|---|
 | Aim accuracy | Display `t` (targets). Aim at each target and read the error per player | TODO |
 | Jitter when holding still | Watch the dot. Tune the sliders (min cutoff, beta) in phone debug | TODO |
-| Max distance | Walk back until markers drop out of the debug overlay. Try `PROCESS_WIDTH` 640 vs 960 | TODO |
+| Max distance | Walk back until markers drop out. Compare: both zooms off / detection zoom only / both (debug switches) | TODO |
 | Fast swings | How fast can you swing before the crosshair goes blue, then red? Does the dot keep following? Compare the exposure slider at 0 vs -2 | Owner test after the blur fixes: "works very well" (dot follows while moving). Exact limits not measured yet |
 | Side angle limit | Move sideways along a fixed distance and note the angle where markers drop out | TODO |
 | Phone FPS / detect ms | Phone debug, for low-end and high-end phones | TODO |

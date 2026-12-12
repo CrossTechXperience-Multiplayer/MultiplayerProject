@@ -14,11 +14,12 @@ Aim-to-Move prototype: phones point their camera at a big screen with 4 ArUco co
 
 ## Architecture
 ```
-Phone: camera -> js-aruco2 -> homography (all visible marker corners) -> image centre -> gyro fusion -> One Euro -> aim {x,y,conf,t} ~20/s
+Phone: camera 1080p -> detection zoom (RoiDetector) -> js-aruco2 -> homography (all visible marker corners) -> image centre -> gyro fusion -> One Euro -> aim {x,y,conf,t} ~20/s
 Server: Socket.IO, authoritative, clamps 0..1, moves player toward aim at capped speed, broadcasts state ~30/s
 Display: joins room "display", draws the 4 markers itself, interpolates and renders dots, shows QR to phone page
 ```
 - Markers: OpenCV DICT_4X4 codes 0-3 (custom js-aruco2 dictionary `DICT_4X4_0_3`, chosen for motion-blur tolerance).
+- Zoom: detection zoom (analyse only the area around the screen at full res) + automatic camera zoom (`AutoZoom`, Android).
 - Gyro bridging: phone learns rotation -> aim mapping while markers are visible; continues from the gyro for up to `GYRO_MAX_MS` when they are lost.
 - Players type their name on the phone; server assigns a distinct colour (up to 20 players).
 - Map space is normalized 0..1 on both axes. Marker corner positions live in `config/markers.ts`.
@@ -31,7 +32,7 @@ compose.yml  Dockerfile  .env.example
 docs/API.md                  all messages, functions, env vars, commands
 docs/REPORT.md               measurements + open real-device tests
 config/markers.ts            marker IDs + map-space corners
-packages/shared/             types, homography, One Euro, aruco wrapper, aim (+ tests), vite plugin for js-aruco2
+packages/shared/             types, homography, One Euro, aruco wrapper, aim, roi (detection zoom), zoom, gyro (+ tests; testFrames.ts = synthetic frames), vite plugin for js-aruco2
 packages/server/             Node + Express + Socket.IO, Game class (pure, tested)
 packages/controller/         phone page (Vite) at /
 packages/display/            big screen (Vite, Canvas) at /display/

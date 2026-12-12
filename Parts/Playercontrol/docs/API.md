@@ -22,7 +22,9 @@ docker compose up -d --build
 
 **Phone crosshair:** green = 4 markers, yellow = 1-3 markers, blue = markers lost and the aim is continuing from the gyroscope, red = nothing.
 
-**Phone debug** (button bottom right): marker outlines (magenta = corner 0), camera resolution/fps/exposure, gyro + model state, aim source, FPS, detect time, marker IDs, conf, aim, send rate, RTT. Live sliders: One Euro filter, and exposure EV (only where the browser supports it, mainly Android Chrome).
+**Phone debug** (button bottom right): marker outlines (magenta = corner 0), analysed area (dashed: cyan = detection zoom tracking, grey = full frame/scan), camera resolution/fps/exposure/zoom, gyro + model state, aim source, analysed region, marker size in analysed pixels, screen fraction, FPS, detect time, marker IDs, conf, aim, send rate, RTT. Live controls: One Euro filter, detection zoom and camera zoom switches, and exposure EV (where supported, mainly Android Chrome).
+
+**Zoom:** *Detection zoom* analyses only the area around the screen, up to full camera resolution (1080p), and tries small areas enlarged 2x when a marker is missing. While searching it scans the full frame, then smaller centre crops. *Camera zoom* (Android Chrome) zooms the real camera so the screen fills about `ZOOM_TARGET` of the frame, and zooms out step by step after 1.5 s without the screen. Both are centred, so the crosshair and the aim math are unaffected.
 
 ## Socket.IO messages
 
@@ -59,7 +61,10 @@ Types live in `packages/shared/src/types.ts`.
 | `markerBits(id)` | 6x6 cell grid including the black border (`true` = white). Used by the display and the SVG tool. |
 | `computeHomography(src, dst)` | Normalized DLT. Least squares when there are more than 4 pairs. `null` if degenerate. |
 | `apply(H, p)`, `invert(H)` | Map a point through a homography; invert a 3x3 matrix. |
-| `computeAim(detected, w, h)` | Homography from all corners of all visible known markers, applied to the image centre. Returns `{ x, y, conf, markerIds }` or `null`. |
+| `computeAim(detected, w, h)` | Homography from all corners of all visible known markers, applied to the image centre. Returns `{ x, y, conf, markerIds, homography }` or `null`. |
+| `RoiDetector(processWidth, margin)` | Detection zoom. `detect(grab, W, H) → { markers (frame px), region, scale, mode: 'full' \| 'roi' \| 'scan' }`, then `update(homography \| null, W, H)` picks next frame's region. Pixel budget per frame is `processWidth² · 9/16`. `enabled` switches it off (full frame). |
+| `projectScreen(H, W, H)`, `screenFraction(rect, W, H)`, `roiFromScreen(...)`, `scanRegions(W, H, processWidth)`, `MAX_UPSCALE` | Screen box in image pixels; how much of the frame it fills; next region (screen + margin, at least `processWidth / MAX_UPSCALE`); search regions while lost. |
+| `AutoZoom(opts)`, `DEFAULT_AUTO_ZOOM` | Camera zoom controller: `next(nowMs, zoom, fraction \| null) → newZoom \| null`. Aims for `target` with a dead band (0.45–0.85), at most ×1.3 per 400 ms, and zooms out after the screen is lost for 1.5 s. |
 | `GyroAimModel` | Learns aim delta ≈ W · gyro rotation (2x2, recursive least squares with forgetting) while markers are visible. `update(rot, aimDelta)`, `predict(rot)`, `ready`, `samples`, `gains`. |
 | `AimFusion(maxMs)` | `step(nowMs, cameraAim \| null, rot \| null) → FusedAim \| null`. Camera aims pass through and teach the model. When markers are lost: last camera aim + predicted motion, `source: 'gyro'`, `conf = GYRO_CONF`, for at most `maxMs`. |
 | `OneEuroFilter`, `OneEuro2D` | One Euro smoothing: `filter(v, tSeconds)`, `setParams()`, `reset()`. |
@@ -67,9 +72,9 @@ Types live in `packages/shared/src/types.ts`.
 
 ## Phone (`packages/controller/src`)
 
-- `camera.ts`: `startCamera(video, { frameRate, exposureComp })` opens the rear camera at 1280x720 (ideal) and `CAMERA_FPS`. It applies negative exposure compensation where supported, because a shorter exposure means less motion blur. Returns `Camera { exposureRange, setExposure(ev), describe() }`. `onEachFrame(video, fn)` uses `requestVideoFrameCallback`.
+- `camera.ts`: `startCamera(video, { width, height, frameRate, exposureComp })` opens the rear camera (ideal `CAMERA_WIDTH`x`CAMERA_HEIGHT`@`CAMERA_FPS`). It applies negative exposure compensation where supported, because a shorter exposure means less motion blur. Returns `Camera { exposureRange, setExposure(ev), zoomRange, zoom, setZoom(z), describe() }`. `onEachFrame(video, fn)` uses `requestVideoFrameCallback`.
 - `motion.ts`: `requestMotionPermission()` (iOS needs it inside the Join tap) and `GyroIntegrator` (`start()`, `take()` = rotation in radians since the last call, `null` if no gyro events for 200 ms).
-- `tracker.ts`: `AimTracker.process(video, nowMs, rot)` downscales to `PROCESS_WIDTH`, detects, computes the aim, fuses it with the gyro (`AimFusion`), filters it, and resets the filter after the aim has been lost for 500 ms.
+- `tracker.ts`: `AimTracker.process(video, nowMs, rot)` detects with `RoiDetector` (canvas `drawImage` crop), computes the aim, fuses it with the gyro (`AimFusion`), filters it, and resets the filter after the aim has been lost for 500 ms. Also returns the analysed region, the screen fraction (used by `AutoZoom` in `main.ts`) and the marker size in pixels.
 - `overlay.ts`: `drawOverlay(canvas, result)` draws the debug marker outlines.
 
 ## Display (`packages/display/src`)
@@ -79,13 +84,13 @@ Types live in `packages/shared/src/types.ts`.
 
 ## Config (`.env`)
 
-See `.env.example`; every value is commented there. Server-side: `PORT`, `HTTPS`, `MAX_PLAYERS`, `TICK_HZ`, `MAX_SPEED`, `AIM_TIMEOUT_MS`, `RECONNECT_GRACE_MS`. Sent to the pages: `AIM_HZ`, `PROCESS_WIDTH`, `FILTER_*`, `CAMERA_FPS`, `CAMERA_EXPOSURE_COMP`, `GYRO_MAX_MS`, `INTERP_DELAY_MS`, `PUBLIC_URL`.
+See `.env.example`; every value is commented there. Server-side: `PORT`, `HTTPS`, `MAX_PLAYERS`, `TICK_HZ`, `MAX_SPEED`, `AIM_TIMEOUT_MS`, `RECONNECT_GRACE_MS`. Sent to the pages: `AIM_HZ`, `PROCESS_WIDTH`, `FILTER_*`, `CAMERA_WIDTH`, `CAMERA_HEIGHT`, `CAMERA_FPS`, `CAMERA_EXPOSURE_COMP`, `GYRO_MAX_MS`, `ZOOM_ROI`, `ZOOM_CAMERA`, `ZOOM_TARGET`, `ZOOM_MAX`, `ROI_MARGIN`, `INTERP_DELAY_MS`, `PUBLIC_URL`. Booleans accept `on`/`off`.
 
 ## Tools
 
 | Command | Does |
 |---|---|
-| `npm test` | Vitest: homography, One Euro filter, aim on synthetic perspective frames using the real detector (also with 8-16 px motion blur and far markers), gyro model and fusion, game rules, interpolation. |
+| `npm test` | Vitest: homography, One Euro filter, aim on synthetic perspective frames using the real detector (also with 8-16 px motion blur and far markers), detection zoom on a far-away screen in a 1080p frame, auto zoom, gyro model and fusion, game rules, interpolation. |
 | `npm run typecheck` | `tsc` over all packages. |
 | `npm run markers [-- --quiet 2]` | Printable SVGs in `tools/out/`. |
 | `npm run load-test -- --url https://localhost:8443 --phones 20 --seconds 30` | Bots + one display client. Reports state rate, state age, gaps and lag build-up. |

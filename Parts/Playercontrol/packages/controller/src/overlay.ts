@@ -1,6 +1,6 @@
 import type { TrackResult } from './tracker.ts';
 
-/** Draw detected marker outlines and IDs over the video (video uses object-fit: cover). */
+/** Draw the analysed area and detected marker outlines/IDs over the video (video uses object-fit: cover). */
 export function drawOverlay(canvas: HTMLCanvasElement, r: TrackResult | null): void {
   const dpr = window.devicePixelRatio || 1;
   const W = canvas.clientWidth * dpr, H = canvas.clientHeight * dpr;
@@ -12,6 +12,11 @@ export function drawOverlay(canvas: HTMLCanvasElement, r: TrackResult | null): v
   const ox = (W - r.width * s) / 2, oy = (H - r.height * s) / 2;
   ctx.lineWidth = 3 * dpr;
   ctx.font = `${16 * dpr}px system-ui`;
+  const reg = r.detection.region;
+  ctx.strokeStyle = r.detection.mode === 'roi' ? '#0ff' : '#888';
+  ctx.setLineDash([8 * dpr, 6 * dpr]);
+  ctx.strokeRect(ox + reg.x * s, oy + reg.y * s, reg.w * s, reg.h * s);
+  ctx.setLineDash([]);
   for (const m of r.markers) {
     ctx.strokeStyle = '#0f0';
     ctx.beginPath();
