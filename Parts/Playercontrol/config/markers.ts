@@ -24,7 +24,7 @@ export const THRESHOLD_KERNELS: readonly number[] = [3, 8];
 export const MAP_ASPECT = 16 / 9;
 
 /** Side of the black marker square, as a fraction of map height. */
-export const MARKER_SIZE = 0.26;
+export const MARKER_SIZE = 0.18;
 
 /** White quiet zone around the black square, as a fraction of map height (fills up to the map edge). */
 export const MARKER_QUIET = 0.04;

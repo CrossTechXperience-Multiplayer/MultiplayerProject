@@ -13,7 +13,7 @@ docker compose up -d --build
 |---|---|
 | `https://<host>:8443/` | Phone page (QR code on the display links here) |
 | `https://<host>:8443/display/` | Big screen. Open it via the LAN IP (or set `PUBLIC_URL`) so the QR code is reachable |
-| `GET /api/config` | `ClientConfig` JSON for the pages |
+| `GET /api/config` | `ClientConfig` JSON for the pages (includes `tickHz` for the phone's delay estimate) |
 
 - `HTTPS=self-signed`: the server makes a certificate on first start, kept in the `certs` volume. Each phone must accept the warning once.
 - `HTTPS=off`: plain HTTP, for running behind the host's HTTPS reverse proxy. Proxy `/` and `/socket.io/` to the container, with WebSocket upgrade headers.
@@ -22,7 +22,7 @@ docker compose up -d --build
 
 **Phone crosshair:** green = 4 markers, yellow = 1-3 markers, blue = markers lost and the aim is continuing from the gyroscope, red = nothing.
 
-**Phone debug** (button bottom right): marker outlines (magenta = corner 0), analysed area (dashed: cyan = detection zoom tracking, grey = full frame/scan), camera resolution/fps/exposure/zoom, gyro + model state, aim source, analysed region, marker size in analysed pixels, screen fraction, FPS, detect time, marker IDs, conf, aim, send rate, RTT. Live controls: One Euro filter, detection zoom and camera zoom switches, and exposure EV (where supported, mainly Android Chrome).
+**Phone debug** (button bottom right): marker outlines (magenta = corner 0), analysed area (dashed: cyan = detection zoom tracking, grey = full frame/scan), camera resolution/fps/exposure/zoom, gyro + model state, aim source, analysed region, marker size in analysed pixels, screen fraction, FPS, detect time, marker IDs, conf, aim, send rate, RTT, and a `delay ≈` estimate (detect + half the send interval + RTT/2 + half a tick + `INTERP_DELAY_MS`; the camera's own lag, about 50-100 ms, is not included). Live controls: One Euro filter, detection zoom and camera zoom switches, and exposure EV (where supported, mainly Android Chrome).
 
 **Zoom:** *Detection zoom* analyses only the area around the screen, up to full camera resolution (1080p), and tries small areas enlarged 2x when a marker is missing. While searching it scans the full frame, then smaller centre crops. *Camera zoom* (Android Chrome) zooms the real camera so the screen fills about `ZOOM_TARGET` of the frame, and zooms out step by step after 1.5 s without the screen. Both are centred, so the crosshair and the aim math are unaffected.
 
@@ -55,7 +55,7 @@ Types live in `packages/shared/src/types.ts`.
 
 | Export | Does |
 |---|---|
-| `config/markers.ts`: `MARKERS`, `MAP_ASPECT`, `MARKER_SIZE`, `MARKER_QUIET`, `MARKER_DICTIONARY`, `MARKER_CODES`, `MAX_HAMMING`, `THRESHOLD_KERNELS` | Marker IDs 0-3 (TL, TR, BR, BL) and their corners in map space (TL, TR, BR, BL of the black square). Dictionary `DICT_4X4_0_3` = OpenCV DICT_4X4 codes 0-3 only (6x6 cells, which survive blur). |
+| `config/markers.ts`: `MARKERS`, `MAP_ASPECT`, `MARKER_SIZE`, `MARKER_QUIET`, `MARKER_DICTIONARY`, `MARKER_CODES`, `MAX_HAMMING`, `THRESHOLD_KERNELS` | Marker IDs 0-3 (TL, TR, BR, BL) and their corners in map space (TL, TR, BR, BL of the black square). Dictionary `DICT_4X4_0_3` = OpenCV DICT_4X4 codes 0-3 only (6x6 cells, which survive blur). `MARKER_SIZE` 0.18 of map height (size trade-offs in `docs/REPORT.md`). |
 | `createDetector(kernels?)` | js-aruco2 detection with our dictionary. Tries each adaptive-threshold window in `THRESHOLD_KERNELS` until all markers are found (small = far markers, large = motion blur). `(RGBA image) → DetectedMarker[]`, one per ID. |
 | `dedupeMarkers(markers)` | Keeps one detection per ID: fewest wrong bits first, then the largest. |
 | `markerBits(id)` | 6x6 cell grid including the black border (`true` = white). Used by the display and the SVG tool. |

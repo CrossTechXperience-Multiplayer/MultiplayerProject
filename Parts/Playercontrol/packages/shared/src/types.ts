@@ -27,6 +27,8 @@ export type ServerToClient = {
 /** Runtime settings served at GET /api/config. */
 export type ClientConfig = {
   aimHz: number;
+  /** Server state broadcasts per second (for the phone's latency estimate). */
+  tickHz: number;
   processWidth: number;
   filter: { minCutoff: number; beta: number; dCutoff: number };
   interpDelayMs: number;

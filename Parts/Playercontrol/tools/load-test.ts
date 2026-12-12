@@ -1,14 +1,14 @@
 /**
  * Simulate N phones sending aim at AIM_HZ plus one display, and report state rate and lag.
  * Run on the server machine (state age uses the local clock).
- * Usage: npm run load-test -- [--url https://localhost:8443] [--phones 20] [--seconds 30] [--hz 20]
+ * Usage: npm run load-test -- [--url https://localhost:8443] [--phones 20] [--seconds 30] [--hz 30]
  */
 import { io, type Socket } from 'socket.io-client';
 import type { ClientToServer, ServerToClient } from '../packages/shared/src/index.ts';
 
 const arg = (k: string, d: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1]! : d; };
 const url = arg('url', 'https://localhost:8443');
-const phones = Number(arg('phones', '20')), seconds = Number(arg('seconds', '30')), hz = Number(arg('hz', '20'));
+const phones = Number(arg('phones', '20')), seconds = Number(arg('seconds', '30')), hz = Number(arg('hz', '30'));
 const opts = { rejectUnauthorized: false, transports: ['websocket'] }; // self-signed cert is fine for a test
 type S = Socket<ServerToClient, ClientToServer>;
 

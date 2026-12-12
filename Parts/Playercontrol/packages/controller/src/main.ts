@@ -98,7 +98,18 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
       `markers [${last?.markers.map((m) => m.id).join(', ') ?? ''}]  conf ${a ? a.conf.toFixed(2) : '-'}`,
       `aim ${a ? `${a.x.toFixed(3)}, ${a.y.toFixed(3)}` : '-'}`,
       `sent ${stats.sendRate}/s  rtt ${Number.isNaN(stats.rtt) ? '-' : stats.rtt.toFixed(0)} ms`,
+      latencyLine(),
     ].join('\n');
+  }
+
+  /** Average added delay after the camera frame: detect + send wait + net + tick wait + display interp. Camera/screen lag not included. */
+  function latencyLine(): string {
+    const parts = {
+      detect: stats.detectMs, send: 500 / cfg.aimHz, net: Number.isNaN(stats.rtt) ? 0 : stats.rtt / 2,
+      tick: 500 / cfg.tickHz, interp: cfg.interpDelayMs,
+    };
+    const sum = Object.values(parts).reduce((a, b) => a + b, 0);
+    return `delay ≈ ${sum.toFixed(0)} ms (${Object.entries(parts).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(' + ')}) + camera`;
   }
 
   // Debug panel: toggle + live filter tuning.

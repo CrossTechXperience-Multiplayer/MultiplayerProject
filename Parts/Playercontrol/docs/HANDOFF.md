@@ -16,11 +16,13 @@ Read this first, then `CLAUDE.md` (rules and architecture) and `docs/API.md` (al
 | Phone → aim → dot on display (1 to 20 phones) | Works. Owner tested it on a phone |
 | Tracking while moving (motion blur fixes + gyro bridging) | Works well (owner test) |
 | Distance (detection zoom + camera zoom) | Built and tested synthetically and in a desktop browser. **Owner phone test pending** |
+| Latency defaults (speed cap, filter, 60 Hz tick, 35 ms interp) + smaller markers (0.18) | Branch `playercontrol/latency-markers`, synthetic tests + load test pass. **Owner phone test pending** |
 | Real-device measurements (accuracy, range, angles, latency, 20 phones) | TODO, see `docs/REPORT.md` |
 
 ## Branches / PRs (CrossTechXperience-Multiplayer/MultiplayerProject)
 - `main`: prototype + motion fixes (PR #2 merged, PR #1 closed as superseded).
 - `playercontrol/zoom`: detection zoom + camera zoom + this handoff. Its PR goes into `main`.
+- `playercontrol/latency-markers`: lower delay + marker size 0.18 (on top of `playercontrol/zoom`).
 - Start new work on a fresh branch from `main` (or from `playercontrol/zoom` until that's merged).
 - `gh pr edit` fails on this repo (Projects classic deprecation). Use the REST API instead, e.g. `gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -f base=main`.
 
@@ -47,6 +49,8 @@ tools/npm.sh npm run load-test -- --phones 20 --seconds 20
   - A wider white border (`MARKER_QUIET` 0.07) helps at distance but breaks the 16 px blur case, so it stays at 0.04.
   - Allowing more wrong bits doesn't help with blur.
   - 2x enlargement helps only as a fallback pass.
+- **Marker size vs range/blur**: both limits scale with `MARKER_SIZE` (table in `docs/REPORT.md`). Tests in `aim.test.ts` / `roi.test.ts` are set for 0.18. Changing the size means re-checking them.
+- **Local `.env` overrides defaults:** new default values only apply if the owner's `.env` doesn't set those keys.
 - **Synthetic tests** (`packages/shared/src/testFrames.ts`) are borderline right at the detection limits, so keep test cases a bit inside the limits. Real cameras add noise and lens blur, so check real devices before tuning.
 - TypeScript 7 (native), Vite 8, Vitest 5, Express 5, Socket.IO 4.8. Types missing from lib.dom (camera zoom/exposure, rvfc) are cast locally in `camera.ts`.
 - The server is bundled with esbuild into a single file. The runtime image has no `node_modules`.

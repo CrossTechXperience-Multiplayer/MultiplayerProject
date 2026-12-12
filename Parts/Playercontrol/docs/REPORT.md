@@ -25,7 +25,7 @@ Cause: motion blur. js-aruco2 stops finding the marker squares once the blur is 
 Allowing more wrong bits made no difference: blur breaks the square outline before the bits are read. Fixes in place:
 
 1. Camera at 60 fps and -1.5 EV exposure compensation, so exposures are shorter (Android Chrome; iOS ignores exposure).
-2. Coarser 4x4 markers, larger (0.26 of height), and a second, wider threshold pass.
+2. Coarser 4x4 markers, larger (0.26 of height; later reduced to 0.18, see Marker size), and a second, wider threshold pass.
 3. Gyro bridging: while the markers are visible, the phone learns how rotation moves the aim. When they're lost, the aim keeps moving from the gyroscope for up to 1 s (crosshair turns blue).
 
 ## Distance (owner report: detection gets harder when walking far away)
@@ -43,6 +43,37 @@ So detection zoom roughly doubles the range (about 12% → 6% of the frame). Bel
 
 Also tried: a wider white border (0.07) made the result steadier at distance but broke the 16 px blur case, so it stays at 0.04.
 
+## Latency (owner report: "a bit of delay")
+
+Estimated delay after the camera frame, before → after (new defaults):
+
+| Stage | Before | After |
+|---|---|---|
+| Dot speed cap `MAX_SPEED` | 3 map heights/s: a full sweep across the screen took about 0.6 s, so the dot visibly chased the aim | 10 (about 0.18 s) |
+| One Euro `FILTER_MIN_CUTOFF` | 1 Hz: about 150 ms lag on slow moves | 2 Hz: about 80 ms (a bit more jitter when holding still; slider in phone debug) |
+| Send wait, average (`AIM_HZ`) | 20/s: 25 ms | 30/s: 17 ms |
+| Tick wait, average (`TICK_HZ`) | 30/s: 17 ms | 60/s: 8 ms |
+| Display `INTERP_DELAY_MS` | 60 ms | 35 ms (must stay above one tick, 17 ms) |
+
+Load test, 20 phones at 30 aim/s, 60 Hz tick (local): 62 states/s, gaps p95 17 ms, no lag build-up. Phone debug now shows a `delay ≈` line. The camera's own lag (about 50-100 ms on Android) is not included and can't be changed much.
+
+## Marker size (owner: markers are big)
+
+Synthetic sweep (same frames as above). Blur on 640 px frames with the screen filling the frame; distance on 1080p frames with detection zoom, as screen width in the frame. Markers found out of 4 (aim error as % of map height in brackets):
+
+| `MARKER_SIZE` (of map height) | Blur 0 / 4 / 8 / 12 / 16 / 20 px | Distance 14 / 12 / 10 / 8 / 7 / 6 / 5 / 4 % |
+|---|---|---|
+| 0.26 (before) | 4 4 4 4 4 0 | 4 4 4 4 4 4 4 3 |
+| 0.20 | 4 4 4 4 2 0 | 4 4 4 4 4 3 0 0 |
+| **0.18 (now)** | 4 4 4 3 0 0 | 4 4 4 4 4 3 0 0 |
+| 0.15 | 4 4 4 2 0 0 | 4 4 4 4 3 0 0 0 |
+| 0.12 | 4 4 2 0 0 0 | 4 4 4 0 0 0 0 0 |
+| 0.10 | 4 4 1 0 0 0 | 4 4 3 0 0 0 0 0 |
+
+Rule of thumb: a marker needs about 24 camera pixels (6 cells × 4 px), and it is lost once the blur is about 1 cell wide. Both limits scale with the size. In real units, with a typical phone camera at 1080p and no camera zoom: **marker side ≥ about 1.8% of the viewing distance** (3 m → 5.5 cm, 5 m → 9 cm). Camera zoom divides that by up to `ZOOM_MAX`. Aim accuracy stays under 0.5% whenever all 4 markers are found, because the 4 markers are spread over the whole screen.
+
+Choice: 0.18 (half the area of 0.26). Range drops from about 4% to 7% of the frame (camera zoom covers part of it), and blur tolerance from 16 to 8-12 px (gyro bridging covers part of it). 0.15 works too if fast swings stay OK on the phone. Change `MARKER_SIZE` in `config/markers.ts` and rebuild.
+
 ## To measure on real devices (TODO)
 
 | What | How | Result |
@@ -53,7 +84,7 @@ Also tried: a wider white border (0.07) made the result steadier at distance but
 | Fast swings | How fast can you swing before the crosshair goes blue, then red? Does the dot keep following? Compare the exposure slider at 0 vs -2 | Owner test after the blur fixes: "works very well" (dot follows while moving). Exact limits not measured yet |
 | Side angle limit | Move sideways along a fixed distance and note the angle where markers drop out | TODO |
 | Phone FPS / detect ms | Phone debug, for low-end and high-end phones | TODO |
-| Latency, end to end | RTT (debug) + detect ms + 1 tick (33 ms) + `INTERP_DELAY_MS` (60). Optionally film phone and screen with a high-speed camera | TODO |
+| Latency, end to end | `delay ≈` line in phone debug, plus the camera lag. Optionally film phone and screen with a high-speed camera (slow-motion video) | TODO |
 | 5+ / 20 phones on Wi-Fi | Real phones. Watch `state/s` (display `d`) and the RTT on each phone | TODO |
 | Glare / projector | Matte settings, lights on and off | TODO |
 | Is js-aruco2 good enough? | Decide after the rows above | TODO |
