@@ -19,11 +19,10 @@ Read this first, then `CLAUDE.md` (rules and architecture) and `docs/API.md` (al
 | Real-device measurements (accuracy, range, angles, latency, 20 phones) | TODO, see `docs/REPORT.md` |
 
 ## Branches / PRs (CrossTechXperience-Multiplayer/MultiplayerProject)
-- `main`: only the CLAUDE.md files so far.
-- `playercontrol/prototype` → `playercontrol/motion-robustness` → `playercontrol/zoom`: each branch builds on the previous one.
-- PR #2 (`motion-robustness` → `main`): prototype + motion fixes. PR #1 was closed as superseded.
-- The zoom PR is stacked on #2 (base `playercontrol/motion-robustness`). After #2 is merged, change its base to `main`.
-- `gh pr edit` fails on this repo (Projects classic deprecation). Use `gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -f base=main` instead.
+- `main`: prototype + motion fixes (PR #2 merged, PR #1 closed as superseded).
+- `playercontrol/zoom`: detection zoom + camera zoom + this handoff. Its PR goes into `main`.
+- Start new work on a fresh branch from `main` (or from `playercontrol/zoom` until that's merged).
+- `gh pr edit` fails on this repo (Projects classic deprecation). Use the REST API instead, e.g. `gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -f base=main`.
 
 ## Run and test
 The dev host has **no Node**. Use Docker for everything (run from `Parts/Playercontrol`):
