@@ -133,7 +133,7 @@ export const THEMES: Record<string, Theme> = {
     propCount: 15,
     particles: { kind: 'confetti', color: 0xffffff },
   },
-  reel: {
+  real: {
     sky: [0x08080e, 0x2a1a10],
     floor: [0x2a1e16, 0x1a120d],
     gridColor: 0xf28c28,
