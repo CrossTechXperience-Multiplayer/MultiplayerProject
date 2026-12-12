@@ -48,8 +48,6 @@ export class WorldScene extends PlayScene {
   protected buildEnvironment() {
     const theme = THEMES[this.world.id] ?? THEMES.fantasy;
     this.obstacles = buildThemeEnvironment(this, theme, this.world.id);
-    session.pois = [{ x: PLAY_AREA.x, y: PLAY_AREA.y }];
-
     // balloons appear in the open middle of the world (props are kept out of PLAY_AREA)
     this.round = new BalloonRound({ x: PLAY_AREA.x, y: PLAY_AREA.y, rx: PLAY_AREA.rx + 120, ry: PLAY_AREA.ry + 40, obstacles: this.obstacles });
 
@@ -87,8 +85,6 @@ export class WorldScene extends PlayScene {
         if (this.phaseLeft <= 0) {
           this.flashBig('POP!', BRAND.goldCss);
           this.round.start(now, this.roundPlayers());
-          session.pois = this.round.balloons; // bots chase balloons
-          session.poiChance = 0.85;
           this.setPhase('play', BALLOON.roundSeconds);
         }
         break;
@@ -126,8 +122,6 @@ export class WorldScene extends PlayScene {
       this.tweens.add({ targets: v.root, y: v.root.y - 700, alpha: 0, duration: 1400, ease: 'Sine.In', onComplete: () => v.destroy() });
     }
     this.balloonViews.clear();
-    session.pois = [{ x: PLAY_AREA.x, y: PLAY_AREA.y }];
-    session.poiChance = 0.5;
 
     const rows = this.rows();
     scoreboard.recordRound(
@@ -179,7 +173,6 @@ export class WorldScene extends PlayScene {
   }
 
   private goHome() {
-    session.poiChance = 0.5;
     this.travelTo('hub', {}, { x: WORLD_W / 2, y: WORLD_H / 2 }, BRAND.bg);
   }
 

@@ -46,9 +46,9 @@
 ## Character, movement & environment prototype (`client/`)
 Run: `cd client && npm install && npm run dev` → open http://localhost:5173
 
-**Flow:** lobby (hub) → stand on a portal to vote → countdown (20s, or 3s if everyone agrees) → zoom through the winning portal → themed world (40s placeholder until the mini-game exists) → back to the hub with 4 new portals.
+**Flow:** players join with the QR code (no bots) → lobby (hub) → stand on a portal to vote → countdown (20s, or 3s if everyone agrees) → zoom through the winning portal → themed world with the "Pop the balloon" round (45s) → back to the hub with 4 new portals.
 
-**Keys:** [B] add visitor, [X] remove, [P] open leading portal / leave world, [R] new portals, [1-0] jump to a world, [F] fullscreen, [J] fake hand jitter, [K] fake signal dropouts, [D] debug (raw vs smoothed targets, obstacle outlines)
+**Keys:** [M] add/remove a mouse test player (no phone needed), [P] open leading portal / leave world, [R] new portals, [1-0] jump to a world, [F] fullscreen, [J] fake hand jitter, [K] fake signal dropouts, [D] debug (raw vs smoothed targets, obstacle outlines)
 
 | File | What it does |
 |---|---|
