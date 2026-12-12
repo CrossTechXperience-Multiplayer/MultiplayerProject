@@ -7,8 +7,10 @@ const prod=process.env.NODE_ENV==='production', demo=!prod&&process.env.SIMULATO
 const ttl=Number(process.env.GUEST_HOURS||24)*3600000;
 if(!Number.isFinite(ttl)||ttl<=0) throw Error('Invalid GUEST_HOURS');
 const mysql=process.env.MYSQL_URL;
-const db=mysql?await (await import('mysql2/promise')).default.createConnection(mysql):new DatabaseSync(process.env.DB_FILE||'portal.sqlite');
-const query=async(sql,...args)=>mysql?(await db.execute(sql,args))[0]:db.prepare(sql).all(...args);
+const mysqlOptions={uri:mysql};
+if(mysql&&process.env.MYSQL_PUBLIC_KEY_FILE)mysqlOptions.serverPublicKey=await readFile(process.env.MYSQL_PUBLIC_KEY_FILE,'utf8');
+const db=mysql?await (await import('mysql2/promise')).default.createConnection(mysqlOptions):new DatabaseSync(process.env.DB_FILE||'portal.sqlite');
+const query=async(sql,...args)=>mysql?(args.length?await db.execute(sql,args):await db.query(sql))[0]:db.prepare(sql).all(...args);
 if(!mysql) db.exec('PRAGMA foreign_keys=ON');
 for(const q of (await readFile('001-schema.sql','utf8')).split(';').filter(x=>x.trim())) await query(q);
 const digest=x=>createHash('sha256').update(x).digest('hex');

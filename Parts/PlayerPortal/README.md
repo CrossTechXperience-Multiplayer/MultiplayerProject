@@ -15,6 +15,8 @@ The default SQLite file is portal.sqlite. For MySQL 8 create an empty utf8mb4 da
 
 ## Handoff for the game team
 
+For local MySQL 8 with caching_sha2_password, set MYSQL_PUBLIC_KEY_FILE to the server's trusted RSA public key (public_key.pem). To repeat the database integration test, provision a fresh disposable database, set TEST_MYSQL_URL to its connection URL, and run `node --env-file=.env --test flow.test.mjs`. The test writes fixtures and restarts its own portal process. Use a fresh database for each run. Without TEST_MYSQL_URL it uses temporary SQLite.
+
 The existing controller joins over Socket.IO and the multiplayer server associates input with socket.id. The durable portal player ID survives reconnections. During integration, serve the portal and controller under the same HTTPS origin. Forward the joining browser's session cookie from the trusted game server to GET /api/me and bind the returned player.id and nickname to the live socket. Preserve the original QR query string across the lobby/controller handoff. The standalone app keeps that string during navigation.
 
 After validating a round, the game server POSTs JSON to /api/finish with Authorization: Bearer GAME_SECRET. Example payload:

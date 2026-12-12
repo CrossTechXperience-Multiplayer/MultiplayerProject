@@ -8,7 +8,7 @@ import {once} from 'node:events';
 test('guest claim, duplicate prevention, login claim, production isolation and persistence',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'lumora-test-'));let child,base,cookie='';
  async function start(prod=false){
-  child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:'0',DB_FILE:join(dir,'test.sqlite'),GAME_SECRET:'test-only',MYSQL_URL:'',SIMULATOR:'1',NODE_ENV:prod?'production':'test'},stdio:['ignore','pipe','inherit']});
+  child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:'0',DB_FILE:join(dir,'test.sqlite'),GAME_SECRET:'test-only',MYSQL_URL:process.env.TEST_MYSQL_URL||'',SIMULATOR:'1',NODE_ENV:prod?'production':'test'},stdio:['ignore','pipe','inherit']});
   const [line]=await Promise.race([once(child.stdout,'data'),once(child,'exit').then(()=>{throw Error('Startup failed')})]);base='http://127.0.0.1:'+String(line).trim().split(' ').pop();
  }
  async function stop(){if(child&&child.exitCode===null){const exited=once(child,'exit');child.kill();await exited}child=null}
