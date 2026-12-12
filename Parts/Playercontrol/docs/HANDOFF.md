@@ -20,10 +20,9 @@ Read this first, then `CLAUDE.md` (rules and architecture) and `docs/API.md` (al
 | Real-device measurements (accuracy, range, angles, latency, 20 phones) | TODO, see `docs/REPORT.md` |
 
 ## Branches / PRs (CrossTechXperience-Multiplayer/MultiplayerProject)
-- `main`: prototype + motion fixes (PR #2 merged, PR #1 closed as superseded).
-- `playercontrol/zoom`: detection zoom + camera zoom + this handoff. Its PR goes into `main`.
-- `playercontrol/latency-markers`: lower delay + marker size 0.18 + camera zoom corner fix (on top of `playercontrol/zoom`).
-- Start new work on a fresh branch from `main` (or from `playercontrol/zoom` until that's merged).
+- `main`: prototype + motion fixes + detection/camera zoom (PRs #2 and #3 merged, PR #1 closed as superseded).
+- `playercontrol/latency-markers`: lower delay + marker size 0.18 + camera zoom corner fix. Its PR goes into `main`.
+- Start new work on a fresh branch from `main` (or from `playercontrol/latency-markers` until that's merged).
 - `gh pr edit` fails on this repo (Projects classic deprecation). Use the REST API instead, e.g. `gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -f base=main`.
 
 ## Run and test
