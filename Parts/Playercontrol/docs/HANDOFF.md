@@ -1,0 +1,61 @@
+# Handoff: Playercontrol (for new sessions)
+
+Read this first, then `CLAUDE.md` (rules and architecture) and `docs/API.md` (all messages, functions and env vars). Last updated 2026-12-12.
+
+## Owner preferences (must follow)
+- **Plan first:** for new work, reply with a short plan and questions, and write code only after the owner confirms.
+- **No PRs unless asked:** never open, retarget or close pull requests unless the owner asks. Work on a feature branch, commit, and push the branch.
+- `main` is protected (ruleset "Protect main"): changes go in through a PR only, with no direct pushes or force pushes.
+- Be concise, keep token use low, TypeScript everywhere, keep `docs/API.md` in sync.
+- Don't overwrite `.env` (the owner may have local values). Only `.env.example` changes. New keys need sensible server defaults in `packages/server/src/env.ts`.
+- The owner tests on an **Android** phone.
+
+## Status
+| Feature | State |
+|---|---|
+| Phone → aim → dot on display (1 to 20 phones) | Works. Owner tested it on a phone |
+| Tracking while moving (motion blur fixes + gyro bridging) | Works well (owner test) |
+| Distance (detection zoom + camera zoom) | Built and tested synthetically and in a desktop browser. **Owner phone test pending** |
+| Real-device measurements (accuracy, range, angles, latency, 20 phones) | TODO, see `docs/REPORT.md` |
+
+## Branches / PRs (CrossTechXperience-Multiplayer/MultiplayerProject)
+- `main`: only the CLAUDE.md files so far.
+- `playercontrol/prototype` → `playercontrol/motion-robustness` → `playercontrol/zoom`: each branch builds on the previous one.
+- PR #2 (`motion-robustness` → `main`): prototype + motion fixes. PR #1 was closed as superseded.
+- The zoom PR is stacked on #2 (base `playercontrol/motion-robustness`). After #2 is merged, change its base to `main`.
+- `gh pr edit` fails on this repo (Projects classic deprecation). Use `gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -f base=main` instead.
+
+## Run and test
+The dev host has **no Node**. Use Docker for everything (run from `Parts/Playercontrol`):
+
+```bash
+docker compose up -d --build        # serves https://<LAN-IP>:8443/ (phone) and /display/ ; build runs typecheck + tests
+tools/npm.sh npm test               # 40 Vitest tests
+tools/npm.sh npx tsc -p tsconfig.json
+tools/npm.sh npm run build
+tools/npm.sh npm run load-test -- --phones 20 --seconds 20
+```
+
+**Browser checks without a phone (built-in browser pane):**
+- The pane rejects the self-signed certificate. Run a plain-HTTP copy of the image instead: `docker run -d --rm --name pc-http -e HTTPS=off -e PORT=8080 -p 8080:8080 playercontrol-playercontrol`, then open `http://localhost:8080/`.
+- **Fake camera:** on the phone page, load `/display/` in an iframe (same origin) and take its `#map` canvas. Optionally draw it small into a 1920x1080 canvas to simulate distance. Call `captureStream(30)` on it and override `navigator.mediaDevices.getUserMedia` to return that stream. Then fill in `#name`, click Join, open Debug and read `#stats`. That gives a true end-to-end test of the browser bundle, including js-aruco2.
+- Stop `pc-http` afterwards.
+
+## Gotchas
+- **js-aruco2** exports via top-level `this`, so Vite 8 (Rolldown) sees no exports. `packages/shared/vite-plugin-aruco.ts` (`arucoCjs()`) wraps `aruco.js` and `cv.js`; both Vite configs use it.
+- **Our detector:** `createDetector()` re-implements js-aruco2's `detect()` so it can retry with a larger adaptive-threshold window (`THRESHOLD_KERNELS = [3, 8]`). The custom dictionary `DICT_4X4_0_3` holds only OpenCV DICT_4X4 codes 0-3, with `MAX_HAMMING = 3`.
+- **Trade-offs measured** (details in `docs/REPORT.md`):
+  - A wider white border (`MARKER_QUIET` 0.07) helps at distance but breaks the 16 px blur case, so it stays at 0.04.
+  - Allowing more wrong bits doesn't help with blur.
+  - 2x enlargement helps only as a fallback pass.
+- **Synthetic tests** (`packages/shared/src/testFrames.ts`) are borderline right at the detection limits, so keep test cases a bit inside the limits. Real cameras add noise and lens blur, so check real devices before tuning.
+- TypeScript 7 (native), Vite 8, Vitest 5, Express 5, Socket.IO 4.8. Types missing from lib.dom (camera zoom/exposure, rvfc) are cast locally in `camera.ts`.
+- The server is bundled with esbuild into a single file. The runtime image has no `node_modules`.
+
+## Open work / ideas (needs the owner's go)
+1. Owner phone test of the zoom: compare both zooms off, detection zoom only, and both (switches in Debug). Fill in the `docs/REPORT.md` rows.
+2. Measure accuracy (display key `t`), side angles, latency and 5-20 phones on Wi-Fi.
+3. If FPS on slow phones is low, move detection to a Web Worker.
+4. If aim accuracy at distance is poor, add subpixel corner refinement or try OpenCV.js.
+5. Switch to the owner's reverse proxy: `HTTPS=off` and `PUBLIC_URL`.
+6. Combine with other parts of the repo (`Parts/<Name>`). This part is self-contained.

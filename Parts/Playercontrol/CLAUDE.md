@@ -2,8 +2,11 @@
 
 Aim-to-Move prototype: phones point their camera at a big screen with 4 ArUco corner markers, compute where they aim, and a dot on the display moves there. Goal is to de-risk detection + aim math only. No game logic, scoring, auth, persistence or rooms.
 
+**New session? Read `docs/HANDOFF.md` first** (status, branches, how to run/test, gotchas, open work).
+
 ## Working rules
 - **For new work: reply with a plan + questions first, write code only after the owner confirms.**
+- **Never open, retarget or close pull requests unless the owner asks.** Work on a feature branch.
 - Be concise; keep token use low. Prefer small, reusable modules.
 - TypeScript everywhere (strict mode).
 - Document every exported function/message in `docs/API.md`; keep it in sync with code.
@@ -31,17 +34,18 @@ Display: joins room "display", draws the 4 markers itself, interpolates and rend
 compose.yml  Dockerfile  .env.example
 docs/API.md                  all messages, functions, env vars, commands
 docs/REPORT.md               measurements + open real-device tests
+docs/HANDOFF.md              status + handoff for new sessions
 config/markers.ts            marker IDs + map-space corners
 packages/shared/             types, homography, One Euro, aruco wrapper, aim, roi (detection zoom), zoom, gyro (+ tests; testFrames.ts = synthetic frames), vite plugin for js-aruco2
 packages/server/             Node + Express + Socket.IO, Game class (pure, tested)
 packages/controller/         phone page (Vite) at /
 packages/display/            big screen (Vite, Canvas) at /display/
-tools/                       generate-markers.ts (SVGs), load-test.ts (bots)
+tools/                       generate-markers.ts (SVGs), load-test.ts (bots), npm.sh (npm in Docker)
 ```
 
 ## Conventions
 - Socket.IO message types defined once in `packages/shared` and imported by all packages.
 - Tunables (speed, rates, filter params, grace period) come from `.env` or config, not literals.
 - Math (homography, filter) must have unit tests.
-- No Node on the dev host: run npm via `docker run --rm -v "$PWD":/w -w /w node:22-alpine ...`. The Docker build runs typecheck + tests.
+- No Node on the dev host: run npm via `tools/npm.sh <cmd>` (Docker). The Docker build runs typecheck + tests.
 - js-aruco2 exports via top-level `this`: browser builds need `arucoCjs()` from `packages/shared/vite-plugin-aruco.ts`.

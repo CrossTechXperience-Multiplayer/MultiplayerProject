@@ -95,4 +95,4 @@ See `.env.example`; every value is commented there. Server-side: `PORT`, `HTTPS`
 | `npm run markers [-- --quiet 2]` | Printable SVGs in `tools/out/`. |
 | `npm run load-test -- --url https://localhost:8443 --phones 20 --seconds 30` | Bots + one display client. Reports state rate, state age, gaps and lag build-up. |
 
-Without Node on the host, run these through Docker, for example `docker run --rm -v "$PWD":/w -w /w node:22-alpine npm test`.
+Without Node on the host, run these through Docker with `tools/npm.sh`, for example `tools/npm.sh npm test`.
