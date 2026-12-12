@@ -5,8 +5,13 @@ const field=(key,label,type='text',value='')=>`<label for="${key}">${label}</lab
 const portal='<div class="portal" aria-hidden="true">'+['c40c51fb22ce5854','f166f147b2ef6310','d5042f9917dd02c5','457fabba0a3d2d5a','e274e9dde0bc600a','6a464c9473881dfb','8240431b5e2a4c17'].map(a=>'<img alt="" src="/art/'+a+'.svg">').join('')+'</div>';
 async function api(path,body){const r=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const data=await r.json();if(!r.ok)throw Error(data.error);return data}
 let period='weekly',generation=0;
-let controllerUrl;
-function enterGame(){
+let controllerUrl,previewRound;
+async function enterGame(){
+ if(previewRound){
+  await api('simulate',{room:new URLSearchParams(location.search).get('room')||''});
+  go('results');
+  return;
+ }
  if(!controllerUrl){
   const form=screen.querySelector('form');
   const status=document.createElement('p');
@@ -27,6 +32,7 @@ async function render(){
  try{
  const state=await api('me'),p=state.player,r=p?await api('result'):null,guest=!p?.email;
  controllerUrl=state.controllerUrl;
+ previewRound=state.previewRound;
  let page=location.hash.slice(1)||'entry',html='';
  if(page==='ready'||(['results','saved'].includes(page)&&!r))page='entry';
  if(page==='saved'&&guest)page='results';
@@ -44,11 +50,11 @@ async function render(){
 }
 screen.onclick=e=>{const page=e.target.closest('button')?.dataset.page;if(page?.startsWith('period-')){period=page.slice(7);render()}else if(page)go(page)};
 screen.onsubmit=async e=>{e.preventDefault();const form=e.target,action=form.dataset.action,button=form.querySelector('button');button.disabled=true;err.textContent='';try{
- if(action==='play'){enterGame();return}
+ if(action==='play'){await enterGame();return}
  const data=Object.fromEntries(new FormData(form));
  const before=['login','register'].includes(action)&&(await api('me')).player?await api('result'):null;
  await api(action,data);
- if(action==='guest'||(action!=='logout'&&!before)){enterGame();return}
+ if(action==='guest'||(action!=='logout'&&!before)){await enterGame();return}
  const next=action==='logout'?'entry':'saved';if(location.hash==='#'+next)await render();else go(next);
  }catch(e){err.textContent=e.message}finally{button.disabled=false}};
 window.onhashchange=render;render();

@@ -64,7 +64,7 @@ async function api(req,res,path,url,b){
   res.setHeader('Set-Cookie','lumora='+raw+'; HttpOnly; SameSite=Lax; Path=/; Max-Age='+Math.floor(age/1000)+(prod?'; Secure':''));
  }
  if(req.method==='GET'){
-  if(path==='me')return {player:me||null,controllerUrl:process.env.CONTROLLER_URL||null};
+  if(path==='me')return {player:me||null,controllerUrl:process.env.CONTROLLER_URL||null,previewRound:demo&&!process.env.CONTROLLER_URL};
   if(path==='leaderboard')return (await board(url.searchParams.get('period')||'weekly')).slice(0,10);
   if(path==='result'&&guest){
    if(!guest.result)return null;
