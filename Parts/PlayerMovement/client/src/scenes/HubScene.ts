@@ -7,6 +7,8 @@ import { addParticles, drawFloor, drawSky, drawStars, HORIZON, WORLD_H, WORLD_W 
 import { PortalView } from '../render/PortalView';
 import { addProp, lightPool, softGlow } from '../render/props';
 import { PlayScene } from './PlayScene';
+import { scoreboard } from '../game/scoreboard';
+import { showHubBoard } from '../render/ScoreboardView';
 
 const VOTE_SECONDS = 20; // timer runs while at least one player is voting
 const UNANIMOUS_SECONDS = 3; // everyone on the same portal? open it fast
@@ -29,6 +31,7 @@ export class HubScene extends PlayScene {
 
   protected buildEnvironment() {
     this.timeLeft = VOTE_SECONDS;
+    showHubBoard(this, scoreboard.ranking()); // overall scores, once a round has been played
 
     // --- Sky: Lumora navy, stars, nebula, the big Lumora arch in the distance
     drawSky(this, 0x0b1830, 0x101a2e);

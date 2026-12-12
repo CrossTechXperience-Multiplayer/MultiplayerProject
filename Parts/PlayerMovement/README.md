@@ -71,3 +71,37 @@ Run: `cd client && npm install && npm run dev` → open http://localhost:5173
 2. `python hackathon/tools/cutout.py <image.png> <id> <neckY> <crotchY>` removes the background and cuts it into head / body / two legs (`neckY` = row under the chin, `crotchY` = row where the legs split, both in the input image). Leave out the two numbers for a single sprite with no rig.
 3. Add `{ id: '<id>', rig: true }` to `client/src/game/skins.ts`.
 Animation (steps, lean, dust, arrival hop, squash, idle sway) is all code in `render/CharacterView.ts`; tune it in the `ANIM` block at the top.
+
+## Plugging in the ArUco phone movement
+**With the Playercontrol server (recommended):** `Parts/Playercontrol` already runs `PlayerMotion` on the server and draws the heroes on the display. The balloon game fits the same way:
+- `client/src/game/balloons.ts` and `client/src/game/scoreboard.ts` are plain TypeScript with no Phaser, so the **server** can run them.
+- Each tick, call `round.update(nowMs, players)` with the player positions the server already has (`{ id, name, pos }`).
+- Send `round.balloons` and the returned pop events to the display. Draw them with `render/BalloonView.ts` (`new BalloonView(scene, balloon)`, then `.pop(event, playerColor)`).
+- When the round ends, call `scoreboard.recordRound(...)` and send `scoreboard.ranking()` for the scoreboard.
+
+**Or straight into this Phaser client (quick test):**
+The game only needs to know **where on the big screen each phone is pointing**. Everything else (smoothing the shaky signal, walking speed, walking around obstacles, animation, popping balloons) is already done.
+
+Use `client/src/input/PhoneSource.ts`:
+
+```ts
+import { joinPhonePlayer, leavePlayer } from './input/PhoneSource';
+
+// a phone scanned the QR code and connected
+const player = joinPhonePlayer('Alex');          // the character appears on the big screen
+
+// every message from that phone (~20 per second):
+// nx, ny = where it points, 0..1, (0,0) = top-left of the game, (1,1) = bottom-right
+player.source.push(nx, ny);
+
+// the phone can't see the markers right now (the character waits and shows "point at the screen")
+player.source.lost();
+
+// the phone disconnected
+leavePlayer(player.id);
+```
+
+If no `push()` arrives for 300 ms, the game treats it as signal lost on its own.
+
+**Test without a phone:** run the game (`npm.cmd run dev` in `client/`), open the browser console and type
+`const p = lumora.joinPhonePlayer('Test'); p.source.push(0.3, 0.7)`. A new character walks to that spot.
