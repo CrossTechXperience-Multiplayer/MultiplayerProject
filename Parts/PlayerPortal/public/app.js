@@ -7,7 +7,16 @@ async function api(path,body){const r=await fetch('/api/'+path,body?{method:'POS
 let period='weekly',generation=0;
 let controllerUrl;
 function enterGame(){
- const target=new URL(controllerUrl||('https://'+location.hostname+':8443/'),location.origin);
+ if(!controllerUrl){
+  const form=screen.querySelector('form');
+  const status=document.createElement('p');
+  status.setAttribute('role','status');
+  status.textContent='The game will open here once it’s connected.';
+  form.replaceWith(status);
+  status.insertAdjacentHTML('afterend',btn('View leaderboard','board'));
+  return;
+ }
+ const target=new URL(controllerUrl,location.origin);
  for(const [key,value] of new URLSearchParams(location.search))target.searchParams.set(key,value);
  location.assign(target.href);
 }

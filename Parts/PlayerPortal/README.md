@@ -7,7 +7,7 @@ $env:SIMULATOR='1'
 node server.mjs
 ```
 
-Open http://127.0.0.1:4310/?room=demo. Play as Guest takes the player straight to the existing phone controller at HTTPS port 8443 on the same host. Start the game separately or set CONTROLLER_URL to the running game. QR parameters travel with the redirect. Guests only receive an opaque browser-session cookie. Their identity and latest score live in server memory until registration/login, expiration, or restart. Registered progress survives restarts. The demo adapter is API-only for independent testing. Run `node --test flow.test.mjs` to exercise it without the game.
+Open http://127.0.0.1:4310/?room=demo. Standalone guest entry stays on the page and offers the leaderboard. When the team is ready to integrate, set CONTROLLER_URL to the running controller to enable direct navigation with the QR parameters. Guests only receive an opaque browser-session cookie. Their identity and latest score live in server memory until registration/login, expiration, or restart. Registered progress survives restarts. The demo adapter is API-only for independent testing. Run `node --test flow.test.mjs` to exercise it without the game.
 
 ## Database and deployment
 
