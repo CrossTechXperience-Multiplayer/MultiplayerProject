@@ -3,7 +3,7 @@ import { resolveObstacles, type Obstacle } from '../game/obstacles';
 import { PlayerMotion, separation, type Vec } from '../game/PlayerMotion';
 import { session, type Bounds, type PlayerState } from '../game/session';
 import { BRAND, PLAYER_COLORS } from '../game/worlds';
-import { BotSource, MouseSource, SAMPLE_HZ, SIM, type TargetSource } from '../input/TargetSource';
+import { MouseSource, SAMPLE_HZ, SIM, type TargetSource } from '../input/TargetSource';
 import { CharacterView } from '../render/CharacterView';
 import { SKINS, preloadSkins } from '../game/skins';
 import { HORIZON, WORLD_H, WORLD_W } from '../render/Environment';
@@ -42,10 +42,9 @@ export abstract class PlayScene extends Phaser.Scene {
     this.obstacles = [];
     this.traveling = false;
     this.sampleAccum = 0;
-    session.poiChance = 0.5;
 
     this.buildEnvironment();
-    session.bounds = { ...this.bounds }; // new object = bots notice the scene changed
+    session.bounds = { ...this.bounds };
 
     this.debugG = this.add.graphics().setDepth(10_000);
     this.hud = this.add
@@ -56,21 +55,16 @@ export abstract class PlayScene extends Phaser.Scene {
     this.input.on('gameover', () => (session.pointer.inside = true));
     this.input.on('gameout', () => (session.pointer.inside = false));
 
-    if (session.players.length === 0) {
-      this.addPlayer('You', new MouseSource(), false);
-      for (let i = 0; i < 4; i++) this.addBot();
-    } else {
-      const spawn = this.spawnPoint();
-      session.players.forEach((p, i) => {
-        const a = (i / session.players.length) * Math.PI * 2;
-        p.motion.teleport(spawn.x + Math.cos(a) * 90, spawn.y + Math.sin(a) * 40);
-        this.createView(p, i * 60);
-      });
-    }
+    // Only real players: they join by scanning the QR code (input/PhoneSource.ts).
+    const spawn = this.spawnPoint();
+    session.players.forEach((p, i) => {
+      const a = (i / session.players.length) * Math.PI * 2;
+      p.motion.teleport(spawn.x + Math.cos(a) * 90, spawn.y + Math.sin(a) * 40);
+      this.createView(p, i * 60);
+    });
 
     const kb = this.input.keyboard!;
-    kb.on('keydown-B', () => this.addBot());
-    kb.on('keydown-X', () => this.removeBot());
+    kb.on('keydown-M', () => this.toggleMousePlayer());
     kb.on('keydown-D', () => (this.showDebug = !this.showDebug));
     kb.on('keydown-J', () => (SIM.jitterPx = SIM.jitterPx ? 0 : 14));
     kb.on('keydown-K', () => (SIM.dropouts = !SIM.dropouts));
@@ -83,7 +77,7 @@ export abstract class PlayScene extends Phaser.Scene {
     const dt = Math.min(deltaMs / 1000, 0.05);
 
     // phone players joining / leaving (see input/PhoneSource.ts)
-    for (const j of session.joinQueue.splice(0)) this.addPlayer(j.name, j.source, false, j.id);
+    for (const j of session.joinQueue.splice(0)) this.addPlayer(j.name, j.source, j.id);
     for (const id of session.leaveQueue.splice(0)) this.removePlayer(id);
 
     const now = this.time.now;
@@ -117,13 +111,13 @@ export abstract class PlayScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- players
 
-  protected addPlayer(name: string, source: TargetSource, isBot: boolean, id = `${name}-${Math.random().toString(36).slice(2, 8)}`) {
+  protected addPlayer(name: string, source: TargetSource, id = `${name}-${Math.random().toString(36).slice(2, 8)}`) {
     if (session.players.length >= 16) return;
     const color = PLAYER_COLORS[session.players.length % PLAYER_COLORS.length];
     const spawn = this.spawnPoint();
     const motion = new PlayerMotion(spawn.x + (Math.random() - 0.5) * 300, spawn.y + (Math.random() - 0.5) * 80);
     const skin = SKINS.length ? SKINS[session.players.length % SKINS.length].id : undefined;
-    const p: PlayerState = { id, name, color, skin, motion, source, isBot };
+    const p: PlayerState = { id, name, color, skin, motion, source };
     session.players.push(p);
     this.createView(p);
   }
@@ -135,15 +129,11 @@ export abstract class PlayScene extends Phaser.Scene {
     this.views.set(p.id, view);
   }
 
-  protected addBot() {
-    if (session.players.length >= 16) return;
-    session.botCount++;
-    this.addPlayer(`Visitor ${session.botCount}`, new BotSource(), true);
-  }
-
-  protected removeBot() {
-    const bot = session.players.findLast((p) => p.isBot);
-    if (bot) this.removePlayer(bot.id);
+  /** PC testing without a phone: [M] adds/removes a player that follows the mouse. */
+  private toggleMousePlayer() {
+    const mouse = session.players.find((p) => p.source instanceof MouseSource);
+    if (mouse) this.removePlayer(mouse.id);
+    else this.addPlayer('Mouse', new MouseSource());
   }
 
   protected removePlayer(id: string) {
@@ -188,8 +178,8 @@ export abstract class PlayScene extends Phaser.Scene {
     const status = this.hudStatus();
     this.hud.setText(
       [
-        `Mouse = your phone pointer   ·   players: ${session.players.length}   ·   ${Math.round(this.game.loop.actualFps)} fps${status ? '   ·   ' + status : ''}`,
-        `[B] add visitor  [X] remove  [P] skip/open portal  [F] fullscreen`,
+        `players: ${session.players.length}   ·   ${Math.round(this.game.loop.actualFps)} fps${status ? '   ·   ' + status : ''}`,
+        `[M] mouse test player  [P] skip/open portal  [F] fullscreen`,
         `[J] jitter: ${on(SIM.jitterPx > 0)}  [K] dropouts: ${on(SIM.dropouts)}  [D] debug: ${on(this.showDebug)}`,
       ].join('\n'),
     );

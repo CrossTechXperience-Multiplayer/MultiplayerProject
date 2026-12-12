@@ -1,9 +1,9 @@
 import type { Vec } from '../game/PlayerMotion';
-import { session, type Bounds } from '../game/session';
+import { session } from '../game/session';
 
 /**
  * Anything that tells a character "go here".
- * Now: mouse and bots. Later: a phone pointing at ArUco markers (via Socket.IO).
+ * Phones (input/PhoneSource.ts) and, for testing on a PC, the mouse.
  * `sample()` returns a world position, or null when there is no signal right now.
  */
 export interface TargetSource {
@@ -51,45 +51,3 @@ export class MouseSource implements TargetSource {
     return p.inside ? this.impair.apply({ x: p.x, y: p.y }, nowMs) : null;
   }
 }
-
-/** Fake visitor that wanders around (to test crowds and separation). */
-export class BotSource implements TargetSource {
-  private goal: Vec = { x: 0, y: 0 };
-  private goalPoi: Vec | null = null; // the point of interest we're walking to, if any
-  private nextGoalAt = 0;
-  private impair = new Impairments();
-  private lastBounds: Bounds | null = null;
-
-  sample(nowMs: number) {
-    if (session.bounds !== this.lastBounds) {
-      // New scene: pick a fresh goal right away.
-      this.lastBounds = session.bounds;
-      this.nextGoalAt = 0;
-    }
-    // Our target is gone (e.g. someone else popped that balloon): look for another one soon.
-    if (this.goalPoi && !session.pois.includes(this.goalPoi)) {
-      this.goalPoi = null;
-      this.nextGoalAt = Math.min(this.nextGoalAt, nowMs + 250 + Math.random() * 400);
-    }
-    if (nowMs > this.nextGoalAt) {
-      const pois = session.pois;
-      // Sometimes walk to a point of interest (a portal, a balloon), otherwise wander.
-      if (pois.length && Math.random() < session.poiChance) {
-        this.goalPoi = pois[(Math.random() * pois.length) | 0];
-        this.goal = jitterAround(this.goalPoi, 20);
-      } else {
-        this.goalPoi = null;
-        this.goal = this.randomPoint();
-      }
-      this.nextGoalAt = nowMs + 2500 + Math.random() * 4000;
-    }
-    return this.impair.apply(this.goal, nowMs);
-  }
-
-  private randomPoint(): Vec {
-    const b = session.bounds;
-    return { x: b.minX + Math.random() * (b.maxX - b.minX), y: b.minY + Math.random() * (b.maxY - b.minY) };
-  }
-}
-
-const jitterAround = (p: Vec, r: number): Vec => ({ x: p.x + (Math.random() - 0.5) * r, y: p.y + (Math.random() - 0.5) * r });

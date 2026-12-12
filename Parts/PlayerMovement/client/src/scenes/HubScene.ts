@@ -67,7 +67,6 @@ export class HubScene extends PlayScene {
     // --- Portals: 4 random worlds each round
     const picks = Phaser.Utils.Array.Shuffle([...WORLDS]).slice(0, 4);
     this.portals = picks.map((w, i) => new PortalView(this, 330 + i * 420, 410, w));
-    session.pois = this.portals.map((p) => p.pos);
 
     // --- Props: lanterns, the Lumora crystal, display cases (it's a shop too!)
     const ob = this.obstacles;
@@ -103,7 +102,7 @@ export class HubScene extends PlayScene {
     this.portals.forEach((portal, i) => portal.update(dt, counts[i], max > 0 && counts[i] === max));
 
     if (max === 0) {
-      this.countdown.setText('');
+      this.countdown.setText(session.players.length ? '' : 'Scan the QR code to join!').setScale(1);
       return;
     }
     // Everyone agrees → don't make them wait.
