@@ -1,18 +1,21 @@
 import type { Bounds, Vec } from '@playercontrol/shared';
-import { floorDist, pick } from './floor.ts';
+import { pick } from './floor.ts';
 
 /**
  * "Pop the balloon" rules (from Parts/PlayerMovement `game/balloons.ts`). Pure logic: the server is the referee.
- * Balloons are tied to a weight on the floor: walk your character onto it (feet within popRadius) to pop it.
- * Every pop is recorded. Change from the original: balloons spawn anywhere in the walkable area outside
- * the keep-out zones (markers), instead of an ellipse between props.
+ * A balloon is a round shape (no rope) floating at body height: it pops as soon as a character's body touches it
+ * (circle vs the body box), so nobody can stand behind or in front of one. Every pop is recorded.
+ * Changes from the original: body hitbox instead of "feet on the weight", and balloons spawn anywhere a
+ * character can reach (walkable area outside the marker keep-out zones) instead of an ellipse between props.
  */
 export const BALLOON = {
   roundSeconds: 45,
-  popRadius: 46, // world units, on the floor (y is un-squashed first)
-  minGap: 120, // min distance between balloons when spawning
-  playerGap: 110, // don't spawn right under someone
-  keepoutGap: 40, // stay this far from keep-out zones
+  radius: 34, // balloon radius on screen (world units)
+  hover: 62, // balloon centre sits this far above the feet of a character standing "at" it (mid-body)
+  body: { halfW: 28, height: 120 }, // a character's hit box: feet at the bottom centre (matches the sprite)
+  minGap: 130, // min distance between balloon centres when spawning
+  playerGap: 60, // don't spawn closer than this to someone's body
+  keepoutGap: 30, // the spot under a balloon stays this far from keep-out zones
   spawnEveryMs: 550,
   goldChance: 0.1,
   points: { normal: 1, gold: 3 },
@@ -26,7 +29,7 @@ export type BalloonKind = 'normal' | 'gold';
 
 export interface Balloon {
   id: number;
-  x: number; // weight on the floor
+  x: number; // centre of the round balloon (world units)
   y: number;
   kind: BalloonKind;
   points: number;
@@ -42,7 +45,7 @@ export interface PopEvent {
   points: number;
   playerId: string;
   playerName: string;
-  at: Vec;
+  at: Vec; // balloon centre
   /** ms since the round started */
   t: number;
 }
@@ -96,7 +99,7 @@ export class BalloonRound {
       if (!this.scores.has(p.id)) this.scores.set(p.id, 0); // joined mid-round
       for (let i = this.balloons.length - 1; i >= 0; i--) {
         const b = this.balloons[i]!;
-        if (floorDist(p.pos, b) > BALLOON.popRadius) continue;
+        if (!touches(p.pos, b, 0)) continue;
         this.balloons.splice(i, 1);
         const ev: PopEvent = {
           balloonId: b.id, kind: b.kind, color: b.color, points: b.points,
@@ -128,14 +131,16 @@ export class BalloonRound {
     const { bounds: B, keepout } = this.area;
     const g = BALLOON.keepoutGap;
     for (let tries = 0; tries < 40; tries++) {
-      const spot = { x: B.minX + this.rnd() * (B.maxX - B.minX), y: B.minY + this.rnd() * (B.maxY - B.minY) };
-      if (keepout.some((r) => spot.x > r.minX - g && spot.x < r.maxX + g && spot.y > r.minY - g && spot.y < r.maxY + g)) continue;
-      if (this.balloons.some((b) => floorDist(spot, b) < BALLOON.minGap)) continue;
-      if (players.some((p) => floorDist(spot, p.pos) < BALLOON.playerGap)) continue;
+      // Pick where a character would stand to pop it (so it is always reachable), then float the balloon above.
+      const feet = { x: B.minX + this.rnd() * (B.maxX - B.minX), y: B.minY + this.rnd() * (B.maxY - B.minY) };
+      if (keepout.some((r) => feet.x > r.minX - g && feet.x < r.maxX + g && feet.y > r.minY - g && feet.y < r.maxY + g)) continue;
+      const c = { x: feet.x, y: feet.y - BALLOON.hover };
+      if (this.balloons.some((b) => Math.hypot(c.x - b.x, c.y - b.y) < BALLOON.minGap)) continue;
+      if (players.some((p) => touches(p.pos, c, BALLOON.playerGap))) continue;
       const gold = this.rnd() < BALLOON.goldChance;
       this.balloons.push({
         id: this.nextId++,
-        ...spot,
+        ...c,
         kind: gold ? 'gold' : 'normal',
         points: gold ? BALLOON.points.gold : BALLOON.points.normal,
         color: gold ? BALLOON.gold : pick(BALLOON.colors, this.rnd),
@@ -144,4 +149,12 @@ export class BalloonRound {
       return;
     }
   }
+}
+
+/** Does a character (feet at `feet`) touch the balloon circle at `c`, grown by `margin`? Circle vs body box. */
+export function touches(feet: Vec, c: Vec, margin: number): boolean {
+  const { halfW, height } = BALLOON.body;
+  const nx = Math.max(feet.x - halfW, Math.min(c.x, feet.x + halfW));
+  const ny = Math.max(feet.y - height, Math.min(c.y, feet.y));
+  return Math.hypot(c.x - nx, c.y - ny) <= BALLOON.radius + margin;
 }

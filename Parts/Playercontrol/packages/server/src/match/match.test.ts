@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MARKER_KEEPOUT, PlayerMotion, WALK_BOUNDS, WORLD_H, WORLD_W } from '@playercontrol/shared';
-import { BALLOON, BalloonRound } from './balloons.ts';
+import { BALLOON, BalloonRound, touches } from './balloons.ts';
 import { VOTE, VoteRound } from './lobby.ts';
 import { MATCH, Match, type MatchPlayer } from './match.ts';
 import { Scoreboard } from './scoreboard.ts';
@@ -49,9 +49,12 @@ describe('BalloonRound', () => {
     for (let t = 0; t < 5000; t += 50) r.update(t, [{ id: 'a', name: 'A', pos: at(960, 760) }]);
     expect(r.balloons.length).toBe(BALLOON.target(1));
     for (const b of r.balloons) {
-      expect(MARKER_KEEPOUT.some((k) => b.x > k.minX && b.x < k.maxX && b.y > k.minY && b.y < k.maxY)).toBe(false);
-      expect(b.x).toBeGreaterThanOrEqual(WALK_BOUNDS.minX);
-      expect(b.y).toBeLessThanOrEqual(WALK_BOUNDS.maxY);
+      // reachable: a character can stand right under it (feet outside the keep-out zones, inside the walk area)
+      const feet = at(b.x, b.y + BALLOON.hover);
+      expect(MARKER_KEEPOUT.some((k) => feet.x > k.minX && feet.x < k.maxX && feet.y > k.minY && feet.y < k.maxY)).toBe(false);
+      expect(feet.x).toBeGreaterThanOrEqual(WALK_BOUNDS.minX);
+      expect(feet.y).toBeLessThanOrEqual(WALK_BOUNDS.maxY);
+      expect(touches(feet, b, 0)).toBe(true);
     }
   });
 
@@ -60,17 +63,32 @@ describe('BalloonRound', () => {
     const a = { id: 'a', name: 'A', pos: at(-999, -999) }, b = { id: 'b', name: 'B', pos: at(-999, -999) };
     r.start(0, [a, b]);
     const [first, second] = r.balloons as [typeof r.balloons[0], typeof r.balloons[0]];
-    b.pos = at(first.x + BALLOON.popRadius - 5, first.y);
+    b.pos = at(first.x + BALLOON.radius + BALLOON.body.halfW - 5, first.y + BALLOON.hover); // body edge touches it
     const pops = r.update(100, [a, b]);
     expect(pops).toHaveLength(1);
     expect(pops[0]).toMatchObject({ balloonId: first.id, playerId: 'b', points: first.points, t: 100 });
     expect(r.balloons.find((x) => x.id === first.id)).toBeUndefined();
-    a.pos = at(second.x, second.y);
+    a.pos = at(second.x, second.y + BALLOON.hover);
     b.pos = at(-999, -999);
     r.update(200, [a, b]);
     expect(r.scores.get('a')).toBe(second.points);
     expect(r.pops).toHaveLength(2);
     expect(r.ranking()[0]!.points).toBe(Math.max(first.points, second.points));
+  });
+});
+
+describe('balloon hitbox (round balloon vs character body)', () => {
+  const c = at(900, 500);
+  it('pops when any part of the body touches it, including standing "behind" it', () => {
+    expect(touches(at(c.x, c.y + BALLOON.hover), c, 0)).toBe(true); // centred on the body
+    expect(touches(at(c.x, c.y + BALLOON.body.height + BALLOON.radius - 2), c, 0)).toBe(true); // head just under it
+    expect(touches(at(c.x, c.y - BALLOON.radius + 2), c, 0)).toBe(true); // feet just above it: body behind the balloon
+    expect(touches(at(c.x + BALLOON.body.halfW + BALLOON.radius - 2, c.y + BALLOON.hover), c, 0)).toBe(true); // side
+  });
+  it('does not pop when the body is clearly beside it', () => {
+    expect(touches(at(c.x + BALLOON.body.halfW + BALLOON.radius + 2, c.y + BALLOON.hover), c, 0)).toBe(false);
+    expect(touches(at(c.x, c.y - BALLOON.radius - 2), c, 0)).toBe(false);
+    expect(touches(at(c.x, c.y + BALLOON.body.height + BALLOON.radius + 2), c, 0)).toBe(false);
   });
 });
 
@@ -115,7 +133,7 @@ describe('Match', () => {
 
     // walk onto the first balloon
     const b = play.balloons[0]!;
-    a.motion.teleport(b.x * WORLD_W, b.y * WORLD_H);
+    a.motion.teleport(b.x * WORLD_W, b.y * WORLD_H + BALLOON.hover);
     const pops = m.step(dt, (now += 16), [a]);
     expect(pops).toHaveLength(1);
     expect(m.status('a', 1)).toMatchObject({ phase: 'play', points: b.points, world: portal.world.name });

@@ -4,10 +4,12 @@ import { WORLD_H, WORLD_W, type BalloonState, type MatchState, type PopMsg } fro
 /**
  * PLACEHOLDER rendering of the match (portals, balloons, timer, scores). No layout on purpose:
  * replace this file with the real look. Everything it needs comes from `MatchState` (server, ~60/s)
- * and `PopMsg` (one per pop). World units: 1920x1080, feet/weights on the floor.
+ * and `PopMsg` (one per pop). World units: 1920x1080. Balloons are round, no rope; x, y = centre.
  */
 const toPx = (x: number, y: number) => ({ x: x * WORLD_W, y: y * WORLD_H });
 const hex = (c: string) => parseInt(c.slice(1), 16);
+/** Balloon centre height above the feet of a character at it (server BALLOON.hover). */
+const BALLOON_HOVER = 62;
 const TEXT = { fontFamily: 'system-ui, sans-serif', fontSize: '22px', color: '#ffffff', stroke: '#000000', strokeThickness: 4 };
 
 export class GameView {
@@ -35,9 +37,9 @@ export class GameView {
   /** A balloon was popped: flash a ring and float "+points" in the balloon's colour. */
   pop(msg: PopMsg): void {
     const p = toPx(msg.x, msg.y);
-    const ring = this.scene.add.circle(p.x, p.y - 90, 24).setStrokeStyle(4, hex(msg.color)).setDepth(p.y + 1);
+    const ring = this.scene.add.circle(p.x, p.y, 34).setStrokeStyle(4, hex(msg.color)).setDepth(10_000);
     this.scene.tweens.add({ targets: ring, scale: 2.5, alpha: 0, duration: 400, onComplete: () => ring.destroy() });
-    const t = this.scene.add.text(p.x, p.y - 120, `+${msg.points}`, { ...TEXT, fontSize: '30px', color: msg.color }).setOrigin(0.5).setDepth(10_000);
+    const t = this.scene.add.text(p.x, p.y - 40, `+${msg.points}`, { ...TEXT, fontSize: '30px', color: msg.color }).setOrigin(0.5).setDepth(10_000);
     this.scene.tweens.add({ targets: t, y: t.y - 60, alpha: 0, duration: 900, onComplete: () => t.destroy() });
   }
 
@@ -58,14 +60,14 @@ export class GameView {
     for (const [id, view] of this.balloons) if (!live.has(id)) { view.destroy(); this.balloons.delete(id); }
     for (const b of list) {
       if (this.balloons.has(b.id)) continue;
-      const p = toPx(b.x, b.y), r = b.kind === 'gold' ? 26 : 22;
+      const p = toPx(b.x, b.y), r = b.r * WORLD_H;
       const parts: Phaser.GameObjects.GameObject[] = [
-        this.scene.add.rectangle(0, 0, 14, 8, 0x444444), // weight: walk onto it
-        this.scene.add.line(0, 0, 0, 0, 0, -90 + r, 0xdddddd).setOrigin(0, 0),
-        this.scene.add.circle(0, -90, r, hex(b.color)),
+        this.scene.add.circle(0, 0, r, hex(b.color)).setStrokeStyle(3, 0xffffff, 0.8),
+        this.scene.add.circle(-r * 0.35, -r * 0.35, r * 0.2, 0xffffff, 0.5), // shine
       ];
-      if (b.points > 1) parts.push(this.scene.add.text(0, -90, String(b.points), { ...TEXT, fontSize: '20px' }).setOrigin(0.5));
-      this.balloons.set(b.id, this.scene.add.container(p.x, p.y, parts).setDepth(p.y));
+      if (b.points > 1) parts.push(this.scene.add.text(0, 0, String(b.points), { ...TEXT, fontSize: '24px' }).setOrigin(0.5));
+      // depth = feet of a character standing at it, so it sorts like one (it pops on touch anyway)
+      this.balloons.set(b.id, this.scene.add.container(p.x, p.y, parts).setDepth(p.y + BALLOON_HOVER));
     }
   }
 }

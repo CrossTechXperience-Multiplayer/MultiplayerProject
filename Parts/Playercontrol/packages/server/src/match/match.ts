@@ -92,7 +92,7 @@ export class Match {
           }))
         : [],
       balloons: this.phase === 'play' && this.round
-        ? this.round.balloons.map((b) => ({ id: b.id, x: mapX(b.x), y: mapY(b.y), kind: b.kind, color: b.color, points: b.points }))
+        ? this.round.balloons.map((b) => ({ id: b.id, x: mapX(b.x), y: mapY(b.y), r: mapY(BALLOON.radius), kind: b.kind, color: b.color, points: b.points }))
         : [],
       scores: this.phase === 'play' || this.phase === 'results' ? this.roundScores() : [],
       totals: this.scoreboard.ranking(),

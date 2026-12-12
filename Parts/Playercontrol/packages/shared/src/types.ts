@@ -13,8 +13,8 @@ export type Phase = 'lobby' | 'intro' | 'countdown' | 'play' | 'results';
 export type WorldInfo = { id: string; name: string; tagline: string; color: string };
 /** A portal pad in the lobby. x, y = centre, rx, ry = pad radii, all map space. */
 export type PortalState = { world: WorldInfo; x: number; y: number; rx: number; ry: number; votes: number; leading: boolean };
-/** A balloon; x, y = its weight on the floor (map space): walk onto it to pop. */
-export type BalloonState = { id: number; x: number; y: number; kind: 'normal' | 'gold'; color: string; points: number };
+/** A round balloon: x, y = its centre, r = radius as a fraction of map height. Pops when a character's body touches it. */
+export type BalloonState = { id: number; x: number; y: number; r: number; kind: 'normal' | 'gold'; color: string; points: number };
 export type RoundScore = { playerId: string; name: string; color: string; points: number };
 /** Totals across all rounds since the server started (leaderboard comes later). */
 export type TotalScore = { playerId: string; name: string; color: string; total: number; pops: number; gold: number; rounds: number; wins: number; best: number };
