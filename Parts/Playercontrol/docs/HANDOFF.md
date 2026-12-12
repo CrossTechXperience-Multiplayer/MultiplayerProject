@@ -17,12 +17,14 @@ Read this first, then `CLAUDE.md` (rules and architecture) and `docs/API.md` (al
 | Tracking while moving (motion blur fixes + gyro bridging) | Works well (owner test) |
 | Distance (detection zoom + camera zoom) | Built and tested synthetically and in a desktop browser. **Owner phone test pending** |
 | Latency defaults (speed cap, filter, 60 Hz tick, 35 ms interp) + smaller markers (0.18) + camera zoom corner fix (target 0.4, max 3, zoom in only with 4 markers) | Branch `playercontrol/latency-markers`, synthetic tests + load test pass. **Owner phone test pending** |
+| Characters instead of dots: server runs `PlayerMotion`, display renders walking hero sprites with Phaser (from `Parts/PlayerMovement`) | Branch `playercontrol/characters`, tests + build + browser check. **Owner phone test pending** |
 | Real-device measurements (accuracy, range, angles, latency, 20 phones) | TODO, see `docs/REPORT.md` |
 
 ## Branches / PRs (CrossTechXperience-Multiplayer/MultiplayerProject)
-- `main`: prototype + motion fixes + detection/camera zoom (PRs #2 and #3 merged, PR #1 closed as superseded).
-- `playercontrol/latency-markers`: lower delay + marker size 0.18 + camera zoom corner fix. Its PR goes into `main`.
-- Start new work on a fresh branch from `main` (or from `playercontrol/latency-markers` until that's merged).
+- `main`: prototype + motion fixes + detection/camera zoom + latency/markers (PRs #2, #3, #4 merged; PR #1 closed as superseded). PR #5 added `hackathon-upload.zip` (now unpacked as `Parts/PlayerMovement`).
+- `playercontrol/latency-markers`: merged into `main` (PR #4).
+- `playercontrol/characters`: characters from `Parts/PlayerMovement` (no PR yet).
+- Start new work on a fresh branch from `main` (or from `playercontrol/characters` until that's merged).
 - `gh pr edit` fails on this repo (Projects classic deprecation). Use the REST API instead, e.g. `gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -f base=main`.
 
 ## Run and test
@@ -52,6 +54,7 @@ tools/npm.sh npm run load-test -- --phones 20 --seconds 20
 - **Local `.env` overrides defaults:** new default values only apply if the owner's `.env` doesn't set those keys.
 - **Synthetic tests** (`packages/shared/src/testFrames.ts`) are borderline right at the detection limits, so keep test cases a bit inside the limits. Real cameras add noise and lens blur, so check real devices before tuning.
 - TypeScript 7 (native), Vite 8, Vitest 5, Express 5, Socket.IO 4.8. Types missing from lib.dom (camera zoom/exposure, rvfc) are cast locally in `camera.ts`.
+- **Characters:** movement speed is now `MOVE_SPEED` (px/s of the 1920x1080 map). The old `MAX_SPEED` key is ignored; remove it from your `.env`. The display's Phaser canvas and the marker overlay both letterbox to 16:9, so they line up.
 - The server is bundled with esbuild into a single file. The runtime image has no `node_modules`.
 
 ## Open work / ideas (needs the owner's go)

@@ -1,6 +1,6 @@
 # CLAUDE.md (Parts/Playercontrol)
 
-Aim-to-Move prototype: phones point their camera at a big screen with 4 ArUco corner markers, compute where they aim, and a dot on the display moves there. Goal is to de-risk detection + aim math only. No game logic, scoring, auth, persistence or rooms.
+Aim-to-Move prototype: phones point their camera at a big screen with 4 ArUco corner markers, compute where they aim, and the player's character on the display walks there (character code from `Parts/PlayerMovement`). Goal is to de-risk detection + aim math only. No game logic, scoring, auth, persistence or rooms.
 
 **New session? Read `docs/HANDOFF.md` first** (status, branches, how to run/test, gotchas, open work).
 
@@ -18,8 +18,8 @@ Aim-to-Move prototype: phones point their camera at a big screen with 4 ArUco co
 ## Architecture
 ```
 Phone: camera 1080p -> detection zoom (RoiDetector) -> js-aruco2 -> homography (all visible marker corners) -> image centre -> gyro fusion -> One Euro -> aim {x,y,conf,t} ~20/s
-Server: Socket.IO, authoritative, clamps 0..1, moves player toward aim at capped speed, broadcasts state ~30/s
-Display: joins room "display", draws the 4 markers itself, interpolates and renders dots, shows QR to phone page
+Server: Socket.IO, authoritative, clamps 0..1, walks each character toward its aim (PlayerMotion), broadcasts state ~60/s
+Display: joins room "display", Phaser renders animated characters from the interpolated state, 2D overlay draws the 4 markers, shows QR to phone page
 ```
 - Markers: OpenCV DICT_4X4 codes 0-3 (custom js-aruco2 dictionary `DICT_4X4_0_3`, chosen for motion-blur tolerance).
 - Zoom: detection zoom (analyse only the area around the screen at full res) + automatic camera zoom (`AutoZoom`, Android).
@@ -36,10 +36,10 @@ docs/API.md                  all messages, functions, env vars, commands
 docs/REPORT.md               measurements + open real-device tests
 docs/HANDOFF.md              status + handoff for new sessions
 config/markers.ts            marker IDs + map-space corners
-packages/shared/             types, homography, One Euro, aruco wrapper, aim, roi (detection zoom), zoom, gyro (+ tests; testFrames.ts = synthetic frames), vite plugin for js-aruco2
+packages/shared/             types, homography, One Euro, motion (PlayerMotion), aruco wrapper, aim, roi (detection zoom), zoom, gyro (+ tests; testFrames.ts = synthetic frames), vite plugin for js-aruco2
 packages/server/             Node + Express + Socket.IO, Game class (pure, tested)
 packages/controller/         phone page (Vite) at /
-packages/display/            big screen (Vite, Canvas) at /display/
+packages/display/            big screen (Vite, Phaser + Canvas overlay) at /display/; characters/ + public/sprites/
 tools/                       generate-markers.ts (SVGs), load-test.ts (bots), npm.sh (npm in Docker)
 ```
 

@@ -1,6 +1,6 @@
 # Playercontrol API
 
-Phone aims its camera at the display, finds the 4 ArUco markers, computes where the crosshair points on the map, and the server moves that player's dot there.
+Phone aims its camera at the display, finds the 4 ArUco markers, computes where the crosshair points on the map, and the server walks that player's character there.
 
 ## Run
 
@@ -38,7 +38,7 @@ Types live in `packages/shared/src/types.ts`.
 | phone → server | `aim` | `{ x, y, conf, t }` | Map space 0..1. `conf` = visible markers / 4, or `GYRO_CONF` (0.1) while gyro bridging. `t` = phone ms. Volatile, at most `AIM_HZ`/s, only while camera or gyro gives an aim. Server ignores invalid values and clamps to 0..1. |
 | phone → server | `rtt` | ack callback | Round-trip probe; server acks immediately. |
 | display → server | `joinDisplay` | none | Joins room `display`. |
-| server → display | `state` | `{ t, players: [{ id, name, color, x, y, conf }] }` | Every tick (`TICK_HZ`), volatile (dropped rather than queued). `conf` = 0 when the aim is stale or the player is disconnected. |
+| server → display | `state` | `{ t, players: [{ id, name, color, x, y, vx, vy, conf }] }` | Every tick (`TICK_HZ`), volatile (dropped rather than queued). `x, y` = the character's feet, `vx, vy` = its velocity (map space per second, drives the walk animation). `conf` = 0 when the aim is stale or the player is disconnected. |
 
 ## Server behaviour (`packages/server/src/game.ts`, class `Game`)
 
@@ -47,7 +47,7 @@ Types live in `packages/shared/src/types.ts`.
 | `join(socketId, msg, now)` | New player (centre, next free colour of 20), or reattach via `rejoinId`. Returns `JoinedMsg` or `JoinErrorMsg`. |
 | `aim(socketId, msg, now)` | Validate + clamp, set target. Returns false if ignored. |
 | `disconnect(socketId, now)` | Keep the player for the grace period. |
-| `step(dt, now)` | Move toward the target at `MAX_SPEED` (map heights/s, same on both axes). Holds still when the aim is stale. Removes players whose grace period has expired. |
+| `step(dt, now)` | Walk each character toward its aim with `PlayerMotion` (ease in/out, stop dead zone, crowd separation, inside `WALK_BOUNDS`). Stops a character when its aim is stale. Removes players whose grace period has expired. |
 | `snapshot(now)` | `StateMsg` for the display. |
 | `sanitizeName(raw)` | Strip control chars, trim, max 16, default `Player`. |
 
@@ -67,6 +67,7 @@ Types live in `packages/shared/src/types.ts`.
 | `AutoZoom(opts)`, `DEFAULT_AUTO_ZOOM` | Camera zoom controller: `next(nowMs, zoom, fraction \| null, markers = 4) → newZoom \| null`. Aims for `target` with a dead band (0.28–0.5), at most ×1.3 per 400 ms. Zooms in only with all 4 markers; zooms out after markers are missing for 0.7 s (`partialMs`) or the screen is lost for 1.5 s. |
 | `GyroAimModel` | Learns aim delta ≈ W · gyro rotation (2x2, recursive least squares with forgetting) while markers are visible. `update(rot, aimDelta)`, `predict(rot)`, `ready`, `samples`, `gains`. |
 | `AimFusion(maxMs)` | `step(nowMs, cameraAim \| null, rot \| null) → FusedAim \| null`. Camera aims pass through and teach the model. When markers are lost: last camera aim + predicted motion, `source: 'gyro'`, `conf = GYRO_CONF`, for at most `maxMs`. |
+| `PlayerMotion(x, y, params?)`, `separation(m, all)`, `MOTION`, `WALK_THRESHOLD`, `WALK_BOUNDS`, `WORLD_W`, `WORLD_H`, `VIEW` (`motion.ts`) | Character movement from `Parts/PlayerMovement`, in world units (1 = 1 px of the 1920x1080 map). `setTarget(x, y)`, `halt()`, `update(dt, push, bounds)`, `pos`, `vel`, `speed`. "Arrive" steering up to `maxSpeed` (`MOVE_SPEED`, 380/s), easing with `acceleration` (`MOVE_ACCEL`, 9), dead zone `arriveRadius`/`restartRadius` against twitching. `separation` pushes characters within 64 apart. No filter inside: the phone already smooths the aim. |
 | `OneEuroFilter`, `OneEuro2D` | One Euro smoothing: `filter(v, tSeconds)`, `setParams()`, `reset()`. |
 | `arucoCjs()` (`vite-plugin-aruco.ts`) | Vite plugin that wraps js-aruco2 (which exports via top-level `this`) so the browser bundle works. |
 
@@ -80,17 +81,21 @@ Types live in `packages/shared/src/types.ts`.
 ## Display (`packages/display/src`)
 
 - `interp.ts`: `Interpolator` renders `INTERP_DELAY_MS` behind the newest state using server timestamps, and never extrapolates.
-- `render.ts`: `mapRect` (16:9 letterbox), `drawMarkers` (pixel-snapped, drawn on top of dots), `drawPlayers`, `drawGrid`, `drawTargets`, `targetError`.
+- `main.ts`: a Phaser game (1920x1080, letterboxed to 16:9) with `StageScene`, plus a 2D overlay canvas (device resolution) for markers, grid and targets, and the HTML QR code and info line.
+- `stage.ts`: `StageScene(players)` draws the floor and one `CharacterView` per player from the interpolated state. Characters pop in when a player joins and out when they leave.
+- `characters/CharacterView.ts`: walking character from `Parts/PlayerMovement` (rigged hero sprite: steps, lean, dust, arrival hop, squash, idle sway; tune in `ANIM`). `update(pose, dt, nowMs)` with `Pose = { pos, vel, lost }` in world units. A ring in the player's colour, a name tag, and a "point at the screen" hint while `conf` = 0.
+- `characters/skins.ts`: `SKINS`, `preloadSkins(scene)`, `getRig`, `skinFor(playerId)` (stable skin per player). Sprites in `packages/display/public/sprites/`; make new ones with `Parts/PlayerMovement/tools/cutout.py`.
+- `render.ts`: `mapRect` (16:9 letterbox), `drawMarkers` (pixel-snapped, on top of the characters), `drawGrid`, `drawTargets`, `targetError`.
 
 ## Config (`.env`)
 
-See `.env.example`; every value is commented there. Server-side: `PORT`, `HTTPS`, `MAX_PLAYERS`, `TICK_HZ`, `MAX_SPEED`, `AIM_TIMEOUT_MS`, `RECONNECT_GRACE_MS`. Sent to the pages: `AIM_HZ`, `PROCESS_WIDTH`, `FILTER_*`, `CAMERA_WIDTH`, `CAMERA_HEIGHT`, `CAMERA_FPS`, `CAMERA_EXPOSURE_COMP`, `GYRO_MAX_MS`, `ZOOM_ROI`, `ZOOM_CAMERA`, `ZOOM_TARGET`, `ZOOM_MAX`, `ROI_MARGIN`, `INTERP_DELAY_MS`, `PUBLIC_URL`. Booleans accept `on`/`off`.
+See `.env.example`; every value is commented there. Server-side: `PORT`, `HTTPS`, `MAX_PLAYERS`, `TICK_HZ`, `MOVE_SPEED`, `MOVE_ACCEL`, `AIM_TIMEOUT_MS`, `RECONNECT_GRACE_MS`. Sent to the pages: `AIM_HZ`, `PROCESS_WIDTH`, `FILTER_*`, `CAMERA_WIDTH`, `CAMERA_HEIGHT`, `CAMERA_FPS`, `CAMERA_EXPOSURE_COMP`, `GYRO_MAX_MS`, `ZOOM_ROI`, `ZOOM_CAMERA`, `ZOOM_TARGET`, `ZOOM_MAX`, `ROI_MARGIN`, `INTERP_DELAY_MS`, `PUBLIC_URL`. Booleans accept `on`/`off`.
 
 ## Tools
 
 | Command | Does |
 |---|---|
-| `npm test` | Vitest: homography, One Euro filter, aim on synthetic perspective frames using the real detector (also with 8-16 px motion blur and far markers), detection zoom on a far-away screen in a 1080p frame, auto zoom, gyro model and fusion, game rules, interpolation. |
+| `npm test` | Vitest: homography, One Euro filter, aim on synthetic perspective frames using the real detector (also with 8-16 px motion blur and far markers), detection zoom on a far-away screen in a 1080p frame, auto zoom, gyro model and fusion, character movement, game rules, interpolation. |
 | `npm run typecheck` | `tsc` over all packages. |
 | `npm run markers [-- --quiet 2]` | Printable SVGs in `tools/out/`. |
 | `npm run load-test -- --url https://localhost:8443 --phones 20 --seconds 30` | Bots + one display client. Reports state rate, state age, gaps and lag build-up. |

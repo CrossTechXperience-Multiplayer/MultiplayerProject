@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { MAP_ASPECT, type JoinedMsg } from '@playercontrol/shared';
+import { MOTION, WALK_BOUNDS, WORLD_W, type JoinedMsg } from '@playercontrol/shared';
 import { Game, sanitizeName } from './game.ts';
 
-const opts = { maxPlayers: 20, maxSpeed: 1, aimTimeoutMs: 1000, graceMs: 5000 };
+const opts = { maxPlayers: 20, motion: MOTION, aimTimeoutMs: 1000, graceMs: 5000 };
 
 describe('Game', () => {
   it('gives 20 players distinct colours and rejects the 21st', () => {
@@ -21,15 +21,19 @@ describe('Game', () => {
     expect(sanitizeName('x'.repeat(40))).toHaveLength(16);
   });
 
-  it('clamps aim and caps speed', () => {
+  it('clamps aim, caps speed and walks to the walkable edge', () => {
     const g = new Game(opts);
-    const { id } = g.join('a', { name: 'A' }, 0) as JoinedMsg;
+    g.join('a', { name: 'A' }, 0);
     expect(g.aim('a', { x: 5, y: 0.5, conf: 1, t: 0 }, 0)).toBe(true);
-    g.step(0.1, 0);
-    const p = g.players.get(id)!;
-    expect((p.x - 0.5) * MAP_ASPECT).toBeCloseTo(0.1, 6); // 1 map height/s * 0.1 s
-    for (let i = 0; i < 20; i++) g.step(0.1, 0);
-    expect(p.x).toBe(1);
+    let maxVx = 0;
+    for (let i = 0; i < 600; i++) {
+      g.aim('a', { x: 5, y: 0.5, conf: 1, t: 0 }, i * 16);
+      g.step(1 / 60, i * 16);
+      maxVx = Math.max(maxVx, g.snapshot(i * 16).players[0]!.vx * WORLD_W);
+    }
+    const s = g.snapshot(0).players[0]!;
+    expect(maxVx).toBeLessThanOrEqual(MOTION.maxSpeed + 1e-6);
+    expect(s.x * WORLD_W).toBeCloseTo(WALK_BOUNDS.maxX, 3);
   });
 
   it('ignores invalid aim and stops on stale aim', () => {
@@ -39,8 +43,9 @@ describe('Game', () => {
     expect(g.aim('nobody', { x: 0, y: 0, conf: 1, t: 0 }, 0)).toBe(false);
     g.aim('a', { x: 1, y: 0.5, conf: 1, t: 0 }, 0);
     g.step(0.1, 2000);
-    expect(g.players.get(id)!.x).toBe(0.5);
+    expect(g.snapshot(2000).players[0]!.x).toBe(0.5);
     expect(g.snapshot(2000).players[0]!.conf).toBe(0);
+    expect(g.players.get(id)).toBeDefined();
   });
 
   it('keeps a player during the grace period and lets it rejoin', () => {

@@ -1,4 +1,4 @@
-import { MAP_ASPECT, MARKERS, MARKER_QUIET, MARKER_SIZE, markerBits, type PlayerState } from '@playercontrol/shared';
+import { MAP_ASPECT, MARKERS, MARKER_QUIET, MARKER_SIZE, markerBits } from '@playercontrol/shared';
 
 export type Rect = { x: number; y: number; w: number; h: number };
 
@@ -60,25 +60,4 @@ export function drawTargets(ctx: CanvasRenderingContext2D, r: Rect): void {
 /** Distance from p to the nearest target, in map heights. */
 export function targetError(p: { x: number; y: number }): number {
   return Math.min(...TARGETS.map((t) => Math.hypot((p.x - t.x) * MAP_ASPECT, p.y - t.y)));
-}
-
-/** Dots with white outline and name. Faded when conf = 0 (no aim / disconnected). */
-export function drawPlayers(ctx: CanvasRenderingContext2D, r: Rect, players: PlayerState[]): void {
-  const rad = r.h * 0.022;
-  ctx.font = `600 ${Math.round(r.h * 0.025)}px system-ui`;
-  ctx.textAlign = 'center';
-  for (const pl of players) {
-    const p = toPx(r, pl.x, pl.y);
-    ctx.globalAlpha = pl.conf > 0 ? 1 : 0.35;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
-    ctx.fillStyle = pl.color;
-    ctx.fill();
-    ctx.lineWidth = rad * 0.25;
-    ctx.strokeStyle = '#fff';
-    ctx.stroke();
-    ctx.fillStyle = '#fff';
-    ctx.fillText(pl.name, p.x, p.y - rad * 1.5);
-  }
-  ctx.globalAlpha = 1;
 }
