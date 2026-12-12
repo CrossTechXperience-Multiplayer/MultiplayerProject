@@ -1,8 +1,10 @@
+import Phaser from 'phaser';
 import QRCode from 'qrcode';
 import { io, type Socket } from 'socket.io-client';
-import type { ClientConfig, ClientToServer, ServerToClient } from '@playercontrol/shared';
+import { WORLD_H, WORLD_W, type ClientConfig, type ClientToServer, type PlayerState, type ServerToClient } from '@playercontrol/shared';
 import { Interpolator } from './interp.ts';
-import { drawGrid, drawMarkers, drawPlayers, drawTargets, mapRect, targetError } from './render.ts';
+import { drawGrid, drawMarkers, drawTargets, mapRect, targetError } from './render.ts';
+import { StageScene } from './stage.ts';
 import './style.css';
 
 const canvas = document.getElementById('map') as HTMLCanvasElement;
@@ -22,7 +24,22 @@ socket.on('connect', () => socket.emit('joinDisplay'));
 socket.on('state', (msg) => { interp.push(msg, Date.now()); states++; });
 setInterval(() => { stateRate = states; states = 0; }, 1000);
 
-/** Keys: f fullscreen, q QR, g grid, t accuracy targets, d debug info. */
+/** Interpolated server state, sampled once per animation frame and shared by the stage and the overlay. */
+let players: PlayerState[] = [];
+
+// Characters: Phaser canvas letterboxed to the map aspect (same rectangle as mapRect).
+new Phaser.Game({
+  type: Phaser.AUTO,
+  parent: 'game',
+  backgroundColor: '#03070c',
+  width: WORLD_W,
+  height: WORLD_H,
+  banner: false,
+  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  scene: [new StageScene(() => players)],
+});
+
+/** Overlay canvas: markers (always on top, crisp at device resolution), grid, targets. Keys: f fullscreen, q QR, g grid, t accuracy targets, d debug info. */
 const show = { qr: true, grid: false, targets: false, debug: false };
 addEventListener('keydown', (e) => {
   if (e.key === 'f') void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
@@ -37,15 +54,11 @@ function frame(): void {
   const W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);
   if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
   const r = mapRect(W, H);
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#3a3f4a';
-  ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.clearRect(0, 0, W, H);
   if (show.grid) drawGrid(ctx, r);
   if (show.targets) drawTargets(ctx, r);
-  const players = interp.sample(Date.now());
-  drawPlayers(ctx, r, players);
-  drawMarkers(ctx, r); // on top, so dots never cover a marker
+  players = interp.sample(Date.now());
+  drawMarkers(ctx, r); // on top, so characters never cover a marker
 
   qr.hidden = !show.qr;
   const lines = [`${players.length} player${players.length === 1 ? '' : 's'}`];

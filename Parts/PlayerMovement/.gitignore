@@ -1,0 +1,15 @@
+# installed packages and build output: recreated with `npm install` / `npm run build`
+node_modules/
+dist/
+
+# big 3D source files from Meshy (too large for GitHub)
+*.fbx
+*.glb
+*.zip
+
+# editor / OS clutter
+.DS_Store
+Thumbs.db
+.vscode/
+*.log
+__pycache__/

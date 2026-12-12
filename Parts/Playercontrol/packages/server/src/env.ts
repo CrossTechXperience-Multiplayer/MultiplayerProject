@@ -1,4 +1,4 @@
-import type { ClientConfig } from '@playercontrol/shared';
+import { MOTION, type ClientConfig } from '@playercontrol/shared';
 
 const bool = (key: string, fallback: boolean): boolean => {
   const raw = process.env[key]?.trim().toLowerCase();
@@ -19,7 +19,7 @@ export const env = {
   tickHz: num('TICK_HZ', 60),
   game: {
     maxPlayers: num('MAX_PLAYERS', 20),
-    maxSpeed: num('MAX_SPEED', 10),
+    motion: { ...MOTION, maxSpeed: num('MOVE_SPEED', MOTION.maxSpeed), acceleration: num('MOVE_ACCEL', MOTION.acceleration) },
     aimTimeoutMs: num('AIM_TIMEOUT_MS', 1000),
     graceMs: num('RECONNECT_GRACE_MS', 5000),
   },

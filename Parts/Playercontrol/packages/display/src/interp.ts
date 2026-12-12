@@ -31,7 +31,8 @@ export class Interpolator {
     const prev = new Map(a.players.map((p) => [p.id, p]));
     return b.players.map((p) => {
       const q = prev.get(p.id);
-      return q ? { ...p, x: q.x + (p.x - q.x) * k, y: q.y + (p.y - q.y) * k } : p;
+      const lerp = (from: number, to: number) => from + (to - from) * k;
+      return q ? { ...p, x: lerp(q.x, p.x), y: lerp(q.y, p.y), vx: lerp(q.vx, p.vx), vy: lerp(q.vy, p.vy) } : p;
     });
   }
 }

@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import {
-  MAP_ASPECT, type AimMsg, type JoinErrorMsg, type JoinMsg, type JoinedMsg, type PlayerState, type StateMsg,
+  MARKER_KEEPOUT, PlayerMotion, WALK_BOUNDS, WORLD_H, WORLD_W, separation,
+  type AimMsg, type JoinErrorMsg, type JoinMsg, type JoinedMsg, type MotionParams, type StateMsg,
 } from '@playercontrol/shared';
 
-export type GameOptions = { maxPlayers: number; maxSpeed: number; aimTimeoutMs: number; graceMs: number };
+export type GameOptions = { maxPlayers: number; motion: MotionParams; aimTimeoutMs: number; graceMs: number };
 
 /** 20 visually distinct colours (Trubetskoy palette), assigned in order. */
 export const PALETTE = [
@@ -11,7 +12,10 @@ export const PALETTE = [
   '#469990', '#dcbeff', '#9a6324', '#fffac8', '#800000', '#aaffc3', '#808000', '#ffd8b1', '#000075', '#a9a9a9',
 ];
 
-type Player = PlayerState & { tx: number; ty: number; lastAimAt: number; socketId: string | null; leftAt: number | null };
+type Player = {
+  id: string; name: string; color: string; conf: number;
+  motion: PlayerMotion; lastAimAt: number; socketId: string | null; leftAt: number | null;
+};
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -49,7 +53,8 @@ export class Game {
       id: randomUUID(),
       name: this.uniqueName(sanitizeName(msg.name)),
       color: PALETTE.find((c) => !used.has(c)) ?? PALETTE[this.players.size % PALETTE.length]!,
-      x: 0.5, y: 0.5, tx: 0.5, ty: 0.5, conf: 0,
+      conf: 0,
+      motion: Object.assign(new PlayerMotion(WORLD_W / 2, WORLD_H / 2, this.opts.motion), { keepout: MARKER_KEEPOUT }),
       lastAimAt: -Infinity, socketId, leftAt: null,
     };
     this.players.set(p.id, p);
@@ -61,8 +66,7 @@ export class Game {
   aim(socketId: string, msg: Partial<AimMsg> | undefined, now: number): boolean {
     const p = this.playerOf(socketId);
     if (!p || !msg || !isNum(msg.x) || !isNum(msg.y)) return false;
-    p.tx = clamp01(msg.x);
-    p.ty = clamp01(msg.y);
+    p.motion.setTarget(clamp01(msg.x) * WORLD_W, clamp01(msg.y) * WORLD_H);
     p.conf = isNum(msg.conf) ? clamp01(msg.conf) : 0;
     p.lastAimAt = now;
     return true;
@@ -75,24 +79,24 @@ export class Game {
     if (p) { p.socketId = null; p.leftAt = now; }
   }
 
-  /** Advance dt seconds: move players toward their target at capped speed, drop expired players. */
+  /**
+   * Advance dt seconds: characters walk toward their aim (PlayerMotion: ease in/out, crowd separation),
+   * stop when the aim is stale, and players whose grace period expired are dropped.
+   */
   step(dt: number, now: number): void {
-    const maxStep = this.opts.maxSpeed * dt; // in map heights
     for (const p of this.players.values()) {
-      if (p.leftAt !== null && now - p.leftAt > this.opts.graceMs) { this.players.delete(p.id); continue; }
-      if (now - p.lastAimAt > this.opts.aimTimeoutMs) continue; // stale aim: stay put
-      const dx = (p.tx - p.x) * MAP_ASPECT, dy = p.ty - p.y; // height units, so speed is equal on both axes
-      const d = Math.hypot(dx, dy);
-      const k = d <= maxStep ? 1 : maxStep / d;
-      p.x += (dx * k) / MAP_ASPECT;
-      p.y += dy * k;
+      if (p.leftAt !== null && now - p.leftAt > this.opts.graceMs) this.players.delete(p.id);
+      else if (now - p.lastAimAt > this.opts.aimTimeoutMs) p.motion.halt(); // stale aim: stop here
     }
+    const all = [...this.players.values()].map((p) => p.motion);
+    for (const m of all) m.update(dt, separation(m, all), WALK_BOUNDS);
   }
 
   /** State for the display. conf is 0 for disconnected players or stale aim. */
   snapshot(now: number): StateMsg {
-    const players = [...this.players.values()].map((p) => ({
-      id: p.id, name: p.name, color: p.color, x: p.x, y: p.y,
+    const players = [...this.players.values()].map(({ motion: m, ...p }) => ({
+      id: p.id, name: p.name, color: p.color,
+      x: m.pos.x / WORLD_W, y: m.pos.y / WORLD_H, vx: m.vel.x / WORLD_W, vy: m.vel.y / WORLD_H,
       conf: p.socketId === null || now - p.lastAimAt > this.opts.aimTimeoutMs ? 0 : p.conf,
     }));
     return { t: now, players };

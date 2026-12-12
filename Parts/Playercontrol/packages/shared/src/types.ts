@@ -6,7 +6,8 @@ export type JoinErrorMsg = { reason: string };
 /** Aim point in map space. conf 0..1 (visible markers / 4). t = phone time in ms. */
 export type AimMsg = { x: number; y: number; conf: number; t: number };
 
-export type PlayerState = { id: string; name: string; color: string; x: number; y: number; conf: number };
+/** x, y: character feet in map space. vx, vy: velocity in map space per second (for the walk animation). */
+export type PlayerState = { id: string; name: string; color: string; x: number; y: number; vx: number; vy: number; conf: number };
 /** t = server time in ms when the state was produced. */
 export type StateMsg = { t: number; players: PlayerState[] };
 
