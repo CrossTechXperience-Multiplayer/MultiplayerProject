@@ -5,3 +5,5 @@ export * from './oneEuro.ts';
 export * from './aruco.ts';
 export * from './aim.ts';
 export * from './gyro.ts';
+export * from './roi.ts';
+export * from './zoom.ts';

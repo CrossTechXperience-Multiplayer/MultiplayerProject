@@ -1,50 +1,77 @@
-import { AimFusion, computeAim, createDetector, OneEuro2D, type DetectedMarker, type FusedAim, type OneEuroParams, type Vec2 } from '@playercontrol/shared';
+import {
+  AimFusion, computeAim, OneEuro2D, projectScreen, RoiDetector, screenFraction,
+  type DetectedMarker, type FusedAim, type OneEuroParams, type Rect, type RoiDetection, type Vec2,
+} from '@playercontrol/shared';
 
 export type TrackResult = {
   /** Filtered aim from the camera, or bridged from the gyro; null if neither is available. */
   aim: FusedAim | null;
+  /** Detected markers, corners in video pixels. */
   markers: DetectedMarker[];
+  /** Video frame size. */
   width: number;
   height: number;
+  /** Area analysed this frame and how. */
+  detection: RoiDetection;
+  /** How much of the frame the screen fills (0..1+), or null if not seen by the camera this frame. */
+  screen: { rect: Rect; fraction: number } | null;
+  /** Average marker side in analysed pixels (detection needs roughly 15+). */
+  markerPx: number;
   detectMs: number;
 };
 
-/** Reset the filter if markers were lost for longer than this, so the dot does not glide from an old point. */
+/** Reset the filter if the aim was lost for longer than this, so the dot does not glide from an old point. */
 const LOST_RESET_MS = 500;
 
-/** Grabs frames from a video, detects markers, fuses with the gyro and returns the smoothed aim point. */
+const side = (m: DetectedMarker) => m.corners.reduce((s, c, i) => {
+  const n = m.corners[(i + 1) % m.corners.length]!;
+  return s + Math.hypot(n.x - c.x, n.y - c.y);
+}, 0) / m.corners.length;
+
+/** Grabs frames from a video, detects markers (with detection zoom), fuses with the gyro and smooths the aim. */
 export class AimTracker {
   private canvas = document.createElement('canvas');
   private ctx = this.canvas.getContext('2d', { willReadFrequently: true })!;
-  private detect = createDetector();
   private filter: OneEuro2D;
   private lastSeen = 0;
   readonly fusion: AimFusion;
+  readonly roi: RoiDetector;
 
-  constructor(private processWidth: number, filter: OneEuroParams, gyroMaxMs: number) {
+  constructor(processWidth: number, filter: OneEuroParams, gyroMaxMs: number, roiMargin: number) {
     this.filter = new OneEuro2D(filter);
     this.fusion = new AimFusion(gyroMaxMs);
+    this.roi = new RoiDetector(processWidth, roiMargin);
   }
 
   setFilter(params: OneEuroParams): void { this.filter.setParams(params); }
 
   /** rot = gyro rotation since the previous frame (null = no gyro). */
   process(video: HTMLVideoElement, nowMs: number, rot: Vec2 | null): TrackResult | null {
-    if (!video.videoWidth) return null;
-    const w = Math.min(this.processWidth, video.videoWidth);
-    const h = Math.round((video.videoHeight * w) / video.videoWidth);
-    if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
-    this.ctx.drawImage(video, 0, 0, w, h);
+    const W = video.videoWidth, H = video.videoHeight;
+    if (!W) return null;
+    const grab = (src: Rect, outW: number, outH: number) => {
+      if (this.canvas.width !== outW || this.canvas.height !== outH) { this.canvas.width = outW; this.canvas.height = outH; }
+      this.ctx.drawImage(video, src.x, src.y, src.w, src.h, 0, 0, outW, outH);
+      return this.ctx.getImageData(0, 0, outW, outH);
+    };
 
     const t0 = performance.now();
-    const markers = this.detect(this.ctx.getImageData(0, 0, w, h));
-    const raw = this.fusion.step(nowMs, computeAim(markers, w, h), rot);
+    const detection = this.roi.detect(grab, W, H);
+    const cameraAim = computeAim(detection.markers, W, H);
+    this.roi.update(cameraAim?.homography ?? null, W, H);
+    const raw = this.fusion.step(nowMs, cameraAim, rot);
     const detectMs = performance.now() - t0;
 
-    if (!raw) return { aim: null, markers, width: w, height: h, detectMs };
+    const rect = cameraAim?.homography ? projectScreen(cameraAim.homography, W, H) : null;
+    const screen = rect ? { rect, fraction: screenFraction(rect, W, H) } : null;
+    const markerPx = detection.markers.length
+      ? (detection.markers.reduce((s, m) => s + side(m), 0) / detection.markers.length) * detection.scale : 0;
+    const base = { markers: detection.markers, width: W, height: H, detection, screen, markerPx, detectMs };
+
+    if (!raw) return { ...base, aim: null };
     if (nowMs - this.lastSeen > LOST_RESET_MS) this.filter.reset();
     this.lastSeen = nowMs;
     const p = this.filter.filter(raw, nowMs / 1000);
-    return { aim: { ...raw, x: p.x, y: p.y }, markers, width: w, height: h, detectMs };
+    return { ...base, aim: { ...raw, x: p.x, y: p.y } };
   }
 }

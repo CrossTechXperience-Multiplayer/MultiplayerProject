@@ -1,5 +1,5 @@
 import { io, type Socket } from 'socket.io-client';
-import type { ClientConfig, ClientToServer, ServerToClient } from '@playercontrol/shared';
+import { AutoZoom, DEFAULT_AUTO_ZOOM, type ClientConfig, type ClientToServer, type ServerToClient } from '@playercontrol/shared';
 import { onEachFrame, startCamera, type Camera } from './camera.ts';
 import { GyroIntegrator, requestMotionPermission } from './motion.ts';
 import { drawOverlay } from './overlay.ts';
@@ -37,7 +37,11 @@ const CROSSHAIR = { none: '#f33', all: '#3f3', some: '#fd3', gyro: '#39f' };
 
 function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
   const socket: Socket<ServerToClient, ClientToServer> = io();
-  const tracker = new AimTracker(cfg.processWidth, cfg.filter, cfg.gyro.maxMs);
+  const tracker = new AimTracker(cfg.processWidth, cfg.filter, cfg.gyro.maxMs, cfg.zoom.roiMargin);
+  tracker.roi.enabled = cfg.zoom.roi;
+  const zr = camera.zoomRange;
+  let camZoomOn = cfg.zoom.camera && !!zr;
+  const autoZoom = zr ? new AutoZoom({ ...DEFAULT_AUTO_ZOOM, target: cfg.zoom.target, min: zr.min, max: Math.min(zr.max, cfg.zoom.max) }) : null;
   const stats = { frames: 0, sent: 0, fps: 0, sendRate: 0, detectMs: 0, rtt: NaN };
   let last: TrackResult | null = null;
   let lastSent = 0;
@@ -58,6 +62,10 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
   onEachFrame(video, () => {
     const now = performance.now();
     last = tracker.process(video, now, gyro.take());
+    if (last && autoZoom && camZoomOn) {
+      const z = autoZoom.next(now, camera.zoom, last.screen?.fraction ?? null);
+      if (z !== null) void camera.setZoom(z);
+    }
     stats.frames++;
     if (last) stats.detectMs = stats.detectMs * 0.9 + last.detectMs * 0.1;
     const aim = last?.aim;
@@ -85,7 +93,8 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
     $('stats').textContent = [
       camera.describe(),
       `gyro ${gyro.available ? 'on' : 'off'}  model ${m.ready ? 'ready' : 'learning'} (${m.samples})  src ${a?.source ?? '-'}`,
-      `fps ${stats.fps}  detect ${stats.detectMs.toFixed(1)} ms  frame ${last?.width ?? '-'}x${last?.height ?? '-'}`,
+      last ? `region ${last.detection.mode} ${last.detection.region.w.toFixed(0)}x${last.detection.region.h.toFixed(0)} @${last.detection.scale.toFixed(2)}  marker ${last.markerPx.toFixed(0)}px  screen ${last.screen ? `${(last.screen.fraction * 100).toFixed(0)}%` : '-'}` : 'region -',
+      `fps ${stats.fps}  detect ${stats.detectMs.toFixed(1)} ms`,
       `markers [${last?.markers.map((m) => m.id).join(', ') ?? ''}]  conf ${a ? a.conf.toFixed(2) : '-'}`,
       `aim ${a ? `${a.x.toFixed(3)}, ${a.y.toFixed(3)}` : '-'}`,
       `sent ${stats.sendRate}/s  rtt ${Number.isNaN(stats.rtt) ? '-' : stats.rtt.toFixed(0)} ms`,
@@ -102,6 +111,17 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
       tracker.setFilter(filter);
     });
   }
+  // Zoom switches (debug panel), for comparing with/without.
+  const roiBox = $<HTMLInputElement>('zoomRoi'), camBox = $<HTMLInputElement>('zoomCam');
+  roiBox.checked = tracker.roi.enabled;
+  roiBox.addEventListener('change', () => { tracker.roi.enabled = roiBox.checked; });
+  camBox.checked = camZoomOn;
+  camBox.disabled = !zr;
+  if (!zr) $('zoomCamRow').append(' (not supported)');
+  camBox.addEventListener('change', () => {
+    camZoomOn = camBox.checked;
+    if (!camZoomOn && zr) void camera.setZoom(zr.min);
+  });
   if (camera.exposureRange) {
     const input = $<HTMLInputElement>('exposure'), out = input.nextElementSibling as HTMLElement;
     Object.assign(input, { min: String(camera.exposureRange.min), max: String(camera.exposureRange.max), value: String(cfg.camera.exposureComp) });

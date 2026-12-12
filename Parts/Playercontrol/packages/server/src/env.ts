@@ -1,5 +1,10 @@
 import type { ClientConfig } from '@playercontrol/shared';
 
+const bool = (key: string, fallback: boolean): boolean => {
+  const raw = process.env[key]?.trim().toLowerCase();
+  return raw ? !['off', '0', 'false', 'no'].includes(raw) : fallback;
+};
+
 const num = (key: string, fallback: number): number => {
   const raw = process.env[key];
   const v = Number(raw);
@@ -23,7 +28,14 @@ export const env = {
     processWidth: num('PROCESS_WIDTH', 640),
     filter: { minCutoff: num('FILTER_MIN_CUTOFF', 1), beta: num('FILTER_BETA', 5), dCutoff: num('FILTER_D_CUTOFF', 1) },
     interpDelayMs: num('INTERP_DELAY_MS', 60),
-    camera: { frameRate: num('CAMERA_FPS', 60), exposureComp: num('CAMERA_EXPOSURE_COMP', -1.5) },
+    camera: {
+      width: num('CAMERA_WIDTH', 1920), height: num('CAMERA_HEIGHT', 1080),
+      frameRate: num('CAMERA_FPS', 60), exposureComp: num('CAMERA_EXPOSURE_COMP', -1.5),
+    },
+    zoom: {
+      roi: bool('ZOOM_ROI', true), camera: bool('ZOOM_CAMERA', true),
+      target: num('ZOOM_TARGET', 0.65), max: num('ZOOM_MAX', 4), roiMargin: num('ROI_MARGIN', 0.25),
+    },
     gyro: { maxMs: num('GYRO_MAX_MS', 1000) },
     publicUrl: process.env.PUBLIC_URL || '',
   } satisfies ClientConfig,
