@@ -13,7 +13,7 @@ docker compose up -d --build
 |---|---|
 | `https://<host>:8443/` | Phone page (QR code on the display links here) |
 | `https://<host>:8443/display/` | Big screen. Open it via the LAN IP (or set `PUBLIC_URL`) so the QR code is reachable |
-| `GET /api/config` | `ClientConfig` JSON for the pages |
+| `GET /api/config` | `ClientConfig` JSON for the pages (includes `tickHz` for the phone's delay estimate) |
 
 - `HTTPS=self-signed`: the server makes a certificate on first start, kept in the `certs` volume. Each phone must accept the warning once.
 - `HTTPS=off`: plain HTTP, for running behind the host's HTTPS reverse proxy. Proxy `/` and `/socket.io/` to the container, with WebSocket upgrade headers.
@@ -22,9 +22,9 @@ docker compose up -d --build
 
 **Phone crosshair:** green = 4 markers, yellow = 1-3 markers, blue = markers lost and the aim is continuing from the gyroscope, red = nothing.
 
-**Phone debug** (button bottom right): marker outlines (magenta = corner 0), analysed area (dashed: cyan = detection zoom tracking, grey = full frame/scan), camera resolution/fps/exposure/zoom, gyro + model state, aim source, analysed region, marker size in analysed pixels, screen fraction, FPS, detect time, marker IDs, conf, aim, send rate, RTT. Live controls: One Euro filter, detection zoom and camera zoom switches, and exposure EV (where supported, mainly Android Chrome).
+**Phone debug** (button bottom right): marker outlines (magenta = corner 0), analysed area (dashed: cyan = detection zoom tracking, grey = full frame/scan), camera resolution/fps/exposure/zoom, gyro + model state, aim source, analysed region, marker size in analysed pixels, screen fraction, FPS, detect time, marker IDs, conf, aim, send rate, RTT, and a `delay ≈` estimate (detect + half the send interval + RTT/2 + half a tick + `INTERP_DELAY_MS`; the camera's own lag, about 50-100 ms, is not included). Live controls: One Euro filter, detection zoom and camera zoom switches, and exposure EV (where supported, mainly Android Chrome).
 
-**Zoom:** *Detection zoom* analyses only the area around the screen, up to full camera resolution (1080p), and tries small areas enlarged 2x when a marker is missing. While searching it scans the full frame, then smaller centre crops. *Camera zoom* (Android Chrome) zooms the real camera so the screen fills about `ZOOM_TARGET` of the frame, and zooms out step by step after 1.5 s without the screen. Both are centred, so the crosshair and the aim math are unaffected.
+**Zoom:** *Detection zoom* analyses only the area around the screen, up to full camera resolution (1080p), and tries small areas enlarged 2x when a marker is missing. While searching it scans the full frame, then smaller centre crops. *Camera zoom* (Android Chrome) zooms the real camera so the screen fills about `ZOOM_TARGET` (0.4) of the frame, up to `ZOOM_MAX` (3). It zooms in only while all 4 markers are seen, zooms out step by step when markers have been missing for 0.7 s (e.g. aiming at a corner), and after 1.5 s without the screen. Both are centred, so the crosshair and the aim math are unaffected.
 
 ## Socket.IO messages
 
@@ -55,7 +55,7 @@ Types live in `packages/shared/src/types.ts`.
 
 | Export | Does |
 |---|---|
-| `config/markers.ts`: `MARKERS`, `MAP_ASPECT`, `MARKER_SIZE`, `MARKER_QUIET`, `MARKER_DICTIONARY`, `MARKER_CODES`, `MAX_HAMMING`, `THRESHOLD_KERNELS` | Marker IDs 0-3 (TL, TR, BR, BL) and their corners in map space (TL, TR, BR, BL of the black square). Dictionary `DICT_4X4_0_3` = OpenCV DICT_4X4 codes 0-3 only (6x6 cells, which survive blur). |
+| `config/markers.ts`: `MARKERS`, `MAP_ASPECT`, `MARKER_SIZE`, `MARKER_QUIET`, `MARKER_DICTIONARY`, `MARKER_CODES`, `MAX_HAMMING`, `THRESHOLD_KERNELS` | Marker IDs 0-3 (TL, TR, BR, BL) and their corners in map space (TL, TR, BR, BL of the black square). Dictionary `DICT_4X4_0_3` = OpenCV DICT_4X4 codes 0-3 only (6x6 cells, which survive blur). `MARKER_SIZE` 0.18 of map height (size trade-offs in `docs/REPORT.md`). |
 | `createDetector(kernels?)` | js-aruco2 detection with our dictionary. Tries each adaptive-threshold window in `THRESHOLD_KERNELS` until all markers are found (small = far markers, large = motion blur). `(RGBA image) → DetectedMarker[]`, one per ID. |
 | `dedupeMarkers(markers)` | Keeps one detection per ID: fewest wrong bits first, then the largest. |
 | `markerBits(id)` | 6x6 cell grid including the black border (`true` = white). Used by the display and the SVG tool. |
@@ -64,7 +64,7 @@ Types live in `packages/shared/src/types.ts`.
 | `computeAim(detected, w, h)` | Homography from all corners of all visible known markers, applied to the image centre. Returns `{ x, y, conf, markerIds, homography }` or `null`. |
 | `RoiDetector(processWidth, margin)` | Detection zoom. `detect(grab, W, H) → { markers (frame px), region, scale, mode: 'full' \| 'roi' \| 'scan' }`, then `update(homography \| null, W, H)` picks next frame's region. Pixel budget per frame is `processWidth² · 9/16`. `enabled` switches it off (full frame). |
 | `projectScreen(H, W, H)`, `screenFraction(rect, W, H)`, `roiFromScreen(...)`, `scanRegions(W, H, processWidth)`, `MAX_UPSCALE` | Screen box in image pixels; how much of the frame it fills; next region (screen + margin, at least `processWidth / MAX_UPSCALE`); search regions while lost. |
-| `AutoZoom(opts)`, `DEFAULT_AUTO_ZOOM` | Camera zoom controller: `next(nowMs, zoom, fraction \| null) → newZoom \| null`. Aims for `target` with a dead band (0.45–0.85), at most ×1.3 per 400 ms, and zooms out after the screen is lost for 1.5 s. |
+| `AutoZoom(opts)`, `DEFAULT_AUTO_ZOOM` | Camera zoom controller: `next(nowMs, zoom, fraction \| null, markers = 4) → newZoom \| null`. Aims for `target` with a dead band (0.28–0.5), at most ×1.3 per 400 ms. Zooms in only with all 4 markers; zooms out after markers are missing for 0.7 s (`partialMs`) or the screen is lost for 1.5 s. |
 | `GyroAimModel` | Learns aim delta ≈ W · gyro rotation (2x2, recursive least squares with forgetting) while markers are visible. `update(rot, aimDelta)`, `predict(rot)`, `ready`, `samples`, `gains`. |
 | `AimFusion(maxMs)` | `step(nowMs, cameraAim \| null, rot \| null) → FusedAim \| null`. Camera aims pass through and teach the model. When markers are lost: last camera aim + predicted motion, `source: 'gyro'`, `conf = GYRO_CONF`, for at most `maxMs`. |
 | `OneEuroFilter`, `OneEuro2D` | One Euro smoothing: `filter(v, tSeconds)`, `setParams()`, `reset()`. |
@@ -74,7 +74,7 @@ Types live in `packages/shared/src/types.ts`.
 
 - `camera.ts`: `startCamera(video, { width, height, frameRate, exposureComp })` opens the rear camera (ideal `CAMERA_WIDTH`x`CAMERA_HEIGHT`@`CAMERA_FPS`). It applies negative exposure compensation where supported, because a shorter exposure means less motion blur. Returns `Camera { exposureRange, setExposure(ev), zoomRange, zoom, setZoom(z), describe() }`. `onEachFrame(video, fn)` uses `requestVideoFrameCallback`.
 - `motion.ts`: `requestMotionPermission()` (iOS needs it inside the Join tap) and `GyroIntegrator` (`start()`, `take()` = rotation in radians since the last call, `null` if no gyro events for 200 ms).
-- `tracker.ts`: `AimTracker.process(video, nowMs, rot)` detects with `RoiDetector` (canvas `drawImage` crop), computes the aim, fuses it with the gyro (`AimFusion`), filters it, and resets the filter after the aim has been lost for 500 ms. Also returns the analysed region, the screen fraction (used by `AutoZoom` in `main.ts`) and the marker size in pixels.
+- `tracker.ts`: `AimTracker.process(video, nowMs, rot)` detects with `RoiDetector` (canvas `drawImage` crop), computes the aim, fuses it with the gyro (`AimFusion`), filters it, and resets the filter after the aim has been lost for 500 ms. Also returns the analysed region, the screen fraction and marker count (used by `AutoZoom` in `main.ts`) and the marker size in pixels.
 - `overlay.ts`: `drawOverlay(canvas, result)` draws the debug marker outlines.
 
 ## Display (`packages/display/src`)

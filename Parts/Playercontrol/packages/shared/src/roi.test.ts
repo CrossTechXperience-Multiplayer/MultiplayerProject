@@ -17,9 +17,9 @@ describe('roi helpers', () => {
   });
 });
 
-describe('detection zoom on a far-away screen (1080p frame, screen 7% wide)', () => {
+describe('detection zoom on a far-away screen (1080p frame, screen 9% wide; limit at MARKER_SIZE 0.18 is about 7%)', () => {
   const W = 1920, H = 1080;
-  const { img, truth } = render(W, H, [{ x: 906, y: 510 }, { x: 1040, y: 507 }, { x: 1039, y: 584 }, { x: 907, y: 583 }], 2);
+  const { img, truth } = render(W, H, [{ x: 887, y: 500 }, { x: 1059, y: 496 }, { x: 1058, y: 595 }, { x: 888, y: 594 }], 2);
   const grab = grabFrom(img);
 
   it('full frame at 640 px misses markers (the current problem)', () => {

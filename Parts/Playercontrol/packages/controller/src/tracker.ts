@@ -13,8 +13,8 @@ export type TrackResult = {
   height: number;
   /** Area analysed this frame and how. */
   detection: RoiDetection;
-  /** How much of the frame the screen fills (0..1+), or null if not seen by the camera this frame. */
-  screen: { rect: Rect; fraction: number } | null;
+  /** How much of the frame the screen fills (0..1+) and how many markers were seen, or null if not seen by the camera this frame. */
+  screen: { rect: Rect; fraction: number; markers: number } | null;
   /** Average marker side in analysed pixels (detection needs roughly 15+). */
   markerPx: number;
   detectMs: number;
@@ -63,7 +63,7 @@ export class AimTracker {
     const detectMs = performance.now() - t0;
 
     const rect = cameraAim?.homography ? projectScreen(cameraAim.homography, W, H) : null;
-    const screen = rect ? { rect, fraction: screenFraction(rect, W, H) } : null;
+    const screen = rect && cameraAim ? { rect, fraction: screenFraction(rect, W, H), markers: cameraAim.markerIds.length } : null;
     const markerPx = detection.markers.length
       ? (detection.markers.reduce((s, m) => s + side(m), 0) / detection.markers.length) * detection.scale : 0;
     const base = { markers: detection.markers, width: W, height: H, detection, screen, markerPx, detectMs };
