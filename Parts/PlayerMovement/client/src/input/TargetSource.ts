@@ -55,6 +55,7 @@ export class MouseSource implements TargetSource {
 /** Fake visitor that wanders around (to test crowds and separation). */
 export class BotSource implements TargetSource {
   private goal: Vec = { x: 0, y: 0 };
+  private goalPoi: Vec | null = null; // the point of interest we're walking to, if any
   private nextGoalAt = 0;
   private impair = new Impairments();
   private lastBounds: Bounds | null = null;
@@ -65,10 +66,21 @@ export class BotSource implements TargetSource {
       this.lastBounds = session.bounds;
       this.nextGoalAt = 0;
     }
+    // Our target is gone (e.g. someone else popped that balloon): look for another one soon.
+    if (this.goalPoi && !session.pois.includes(this.goalPoi)) {
+      this.goalPoi = null;
+      this.nextGoalAt = Math.min(this.nextGoalAt, nowMs + 250 + Math.random() * 400);
+    }
     if (nowMs > this.nextGoalAt) {
       const pois = session.pois;
-      // Half the time walk to a portal (like voting), otherwise wander.
-      this.goal = pois.length && Math.random() < 0.5 ? jitterAround(pois[(Math.random() * pois.length) | 0], 50) : this.randomPoint();
+      // Sometimes walk to a point of interest (a portal, a balloon), otherwise wander.
+      if (pois.length && Math.random() < session.poiChance) {
+        this.goalPoi = pois[(Math.random() * pois.length) | 0];
+        this.goal = jitterAround(this.goalPoi, 20);
+      } else {
+        this.goalPoi = null;
+        this.goal = this.randomPoint();
+      }
       this.nextGoalAt = nowMs + 2500 + Math.random() * 4000;
     }
     return this.impair.apply(this.goal, nowMs);

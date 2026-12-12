@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { WORLD_H, WORLD_W } from './render/Environment';
 import { HubScene } from './scenes/HubScene';
 import { WorldScene } from './scenes/WorldScene';
+import { joinPhonePlayer, leavePlayer } from './input/PhoneSource';
 
 // Wait for the brand fonts so Phaser text doesn't render in a fallback font.
 await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 2000))]);
@@ -18,4 +19,5 @@ const game = new Phaser.Game({
 });
 
 // dev only: lets you poke at the game from the browser console (window.game)
-if (import.meta.env.DEV) (window as unknown as { game: Phaser.Game }).game = game;
+// and lets you fake a phone player:  const p = lumora.joinPhonePlayer('Test'); p.source.push(0.3, 0.7)
+if (import.meta.env.DEV) Object.assign(window, { game, lumora: { joinPhonePlayer, leavePlayer } });

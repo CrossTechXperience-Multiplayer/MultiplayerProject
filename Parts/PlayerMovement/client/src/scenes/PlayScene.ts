@@ -42,6 +42,7 @@ export abstract class PlayScene extends Phaser.Scene {
     this.obstacles = [];
     this.traveling = false;
     this.sampleAccum = 0;
+    session.poiChance = 0.5;
 
     this.buildEnvironment();
     session.bounds = { ...this.bounds }; // new object = bots notice the scene changed
@@ -80,6 +81,11 @@ export abstract class PlayScene extends Phaser.Scene {
 
   update(_time: number, deltaMs: number) {
     const dt = Math.min(deltaMs / 1000, 0.05);
+
+    // phone players joining / leaving (see input/PhoneSource.ts)
+    for (const j of session.joinQueue.splice(0)) this.addPlayer(j.name, j.source, false, j.id);
+    for (const id of session.leaveQueue.splice(0)) this.removePlayer(id);
+
     const now = this.time.now;
     const ptr = this.input.activePointer;
     session.pointer.x = ptr.worldX;
@@ -111,12 +117,13 @@ export abstract class PlayScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- players
 
-  protected addPlayer(name: string, source: TargetSource, isBot: boolean) {
+  protected addPlayer(name: string, source: TargetSource, isBot: boolean, id = `${name}-${Math.random().toString(36).slice(2, 8)}`) {
+    if (session.players.length >= 16) return;
     const color = PLAYER_COLORS[session.players.length % PLAYER_COLORS.length];
     const spawn = this.spawnPoint();
     const motion = new PlayerMotion(spawn.x + (Math.random() - 0.5) * 300, spawn.y + (Math.random() - 0.5) * 80);
     const skin = SKINS.length ? SKINS[session.players.length % SKINS.length].id : undefined;
-    const p: PlayerState = { id: `${name}-${Math.random().toString(36).slice(2, 8)}`, name, color, skin, motion, source, isBot };
+    const p: PlayerState = { id, name, color, skin, motion, source, isBot };
     session.players.push(p);
     this.createView(p);
   }
@@ -135,7 +142,12 @@ export abstract class PlayScene extends Phaser.Scene {
   }
 
   protected removeBot() {
-    const idx = session.players.findLastIndex((p) => p.isBot);
+    const bot = session.players.findLast((p) => p.isBot);
+    if (bot) this.removePlayer(bot.id);
+  }
+
+  protected removePlayer(id: string) {
+    const idx = session.players.findIndex((p) => p.id === id);
     if (idx < 0) return;
     const [p] = session.players.splice(idx, 1);
     const view = this.views.get(p.id);
