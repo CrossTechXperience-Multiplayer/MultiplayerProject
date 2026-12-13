@@ -4,7 +4,7 @@ import {
 } from '@playercontrol/shared';
 import { BALLOON, BalloonRound, type PopEvent } from './balloons.ts';
 import { PAD, VoteRound } from './lobby.ts';
-import { Scoreboard } from './scoreboard.ts';
+import { Scoreboard, type RoundResult } from './scoreboard.ts';
 
 /**
  * The game loop (from Parts/PlayerMovement `HubScene` + `WorldScene`), run on the server:
@@ -29,6 +29,9 @@ export class Match {
   private vote: VoteRound;
   private round: BalloonRound | null = null;
   private world: WorldInfo | null = null;
+  /** Called after every finished round (after the in-memory scoreboard), e.g. to send it to the leaderboard. */
+  onRoundEnd: ((result: RoundResult) => void) | null = null;
+  private startedAt = 0;
   private names = new Map<string, { name: string; color: string }>(); // last known, for players who left mid-round
 
   constructor(private rnd: () => number = Math.random) {
@@ -56,6 +59,7 @@ export class Match {
         if ((this.left -= dt) <= 0) {
           this.round = new BalloonRound({ bounds: WALK_BOUNDS, keepout: MARKER_KEEPOUT }, this.rnd);
           this.round.start(now, this.roundPlayers(active));
+          this.startedAt = now;
           this.enter('play', BALLOON.roundSeconds);
         }
         return [];
@@ -125,13 +129,12 @@ export class Match {
 
   private endRound(): void {
     const scores = this.roundScores();
-    this.scoreboard.recordRound(
-      {
-        game: 'balloons', worldId: this.world?.id ?? '', endedAt: Date.now(),
-        scores: scores.map(({ playerId, name, points }) => ({ playerId, name, points })), pops: [...this.round!.pops],
-      },
-      new Map(scores.map((s) => [s.playerId, s.color])),
-    );
+    const result: RoundResult = {
+      game: 'balloons', worldId: this.world?.id ?? '', endedAt: Date.now(), startedAt: this.startedAt,
+      scores: scores.map(({ playerId, name, points }) => ({ playerId, name, points })), pops: [...this.round!.pops],
+    };
+    this.scoreboard.recordRound(result, new Map(scores.map((s) => [s.playerId, s.color])));
+    this.onRoundEnd?.(result);
     this.enter('results', MATCH.resultsS);
   }
 

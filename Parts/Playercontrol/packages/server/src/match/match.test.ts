@@ -3,7 +3,7 @@ import { MARKER_KEEPOUT, PlayerMotion, WALK_BOUNDS, WORLD_H, WORLD_W } from '@pl
 import { BALLOON, BalloonRound, touches } from './balloons.ts';
 import { VOTE, VoteRound } from './lobby.ts';
 import { MATCH, Match, type MatchPlayer } from './match.ts';
-import { Scoreboard } from './scoreboard.ts';
+import { Scoreboard, type RoundResult } from './scoreboard.ts';
 
 /** Deterministic rnd (LCG). */
 const seeded = (seed = 1) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
@@ -113,6 +113,8 @@ describe('Match', () => {
 
   it('runs lobby -> intro -> countdown -> play -> results -> lobby and keeps the totals', () => {
     const m = new Match(seeded(5));
+    const ended: RoundResult[] = [];
+    m.onRoundEnd = (r) => ended.push(r);
     const s0 = m.state();
     expect(s0.phase).toBe('lobby');
     expect(s0.timeLeft).toBeNull();
@@ -143,6 +145,9 @@ describe('Match', () => {
     expect(res.phase).toBe('results');
     expect(res.scores[0]).toMatchObject({ playerId: 'a', name: 'A' });
     expect(res.totals[0]!.total).toBe(res.scores[0]!.points);
+    expect(ended).toHaveLength(1);
+    expect(ended[0]).toMatchObject({ game: 'balloons', worldId: portal.world.id, scores: [{ playerId: 'a', points: res.scores[0]!.points }] });
+    expect(ended[0]!.startedAt).toBeGreaterThan(0);
 
     run(MATCH.resultsS + 0.1);
     const back = m.state();

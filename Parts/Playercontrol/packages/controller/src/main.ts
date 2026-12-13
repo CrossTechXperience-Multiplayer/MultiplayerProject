@@ -25,6 +25,28 @@ function statusLine(s: StatusMsg): string {
 const cfg: ClientConfig = await fetch('/api/config').then((r) => r.json());
 $<HTMLInputElement>('name').value = localStorage.getItem(NAME_KEY) ?? '';
 
+// Came from the player portal (Parts/PlayerPortal)? Its signed token puts our rounds on the leaderboard.
+const portal = new URLSearchParams(location.search).get('portal') ?? undefined;
+const portalName = portal ? portalNickname(portal) : '';
+if (portalName) $<HTMLInputElement>('name').value = portalName.slice(0, 16);
+if (cfg.leaderboardUrl) {
+  const link = $<HTMLAnchorElement>('board');
+  link.href = `${cfg.leaderboardUrl.replace(/\/+$/, '')}/${portal ? '#results' : '#board'}`;
+  link.hidden = false;
+}
+
+/** Nickname inside a portal token (display only; the server verifies the signature). */
+function portalNickname(token: string): string {
+  try {
+    const b64 = token.split('.')[0]!.replace(/-/g, '+').replace(/_/g, '/');
+    const json = new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+    const nick = (JSON.parse(json) as { nickname?: unknown }).nickname;
+    return typeof nick === 'string' ? nick : '';
+  } catch {
+    return '';
+  }
+}
+
 $<HTMLFormElement>('join').addEventListener('submit', async (e) => {
   e.preventDefault();
   const name = $<HTMLInputElement>('name').value.trim();
@@ -61,7 +83,7 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
   // Join (and re-join after reconnect, reclaiming the same player within the grace period).
   socket.on('connect', () => {
     $('conn').textContent = 'connected';
-    socket.emit('join', { name, rejoinId: sessionStorage.getItem(ID_KEY) ?? undefined });
+    socket.emit('join', { name, rejoinId: sessionStorage.getItem(ID_KEY) ?? undefined, portal });
   });
   socket.on('disconnect', () => { $('conn').textContent = 'reconnecting…'; });
   socket.on('joined', (j) => {

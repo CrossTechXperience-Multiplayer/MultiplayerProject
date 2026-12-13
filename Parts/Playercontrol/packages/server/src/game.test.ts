@@ -59,4 +59,13 @@ describe('Game', () => {
     g.step(0.1, 10001);
     expect(g.players.size).toBe(0);
   });
+
+  it('keeps the verified portal id and reports it after a round', () => {
+    const seen: [string, ReadonlyMap<string, string>][] = [];
+    const g = new Game({ ...opts, verifyPortal: (t) => (t === 'good' ? 'portal-1' : null), onRound: (r, ids) => seen.push([r.worldId, ids]) });
+    const a = g.join('a', { name: 'A', portal: 'good' }, 0) as JoinedMsg;
+    g.join('b', { name: 'B', portal: 'forged' }, 0);
+    g.match.onRoundEnd!({ game: 'balloons', worldId: 'w', endedAt: 1, scores: [], pops: [] });
+    expect(seen).toEqual([['w', new Map([[a.id, 'portal-1']])]]);
+  });
 });

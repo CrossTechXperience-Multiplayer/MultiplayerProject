@@ -7,6 +7,8 @@ services:
     volumes:
       - certs:/app/certs   # keeps the self-signed cert, so phones accept it only once
     restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # lets LEADERBOARD_URL reach a portal running on the host
 
 volumes:
   certs:

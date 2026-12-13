@@ -1,6 +1,6 @@
 # Handoff: Playercontrol (for new sessions)
 
-Read this first, then `CLAUDE.md` (rules and architecture) and `docs/API.md` (all messages, functions and env vars). Last updated 2026-12-12.
+Read this first, then `CLAUDE.md` (rules and architecture) and `docs/API.md` (all messages, functions and env vars). Last updated 2026-12-13.
 
 ## Owner preferences (must follow)
 - **Plan first:** for new work, reply with a short plan and questions, and write code only after the owner confirms.
@@ -19,6 +19,7 @@ Read this first, then `CLAUDE.md` (rules and architecture) and `docs/API.md` (al
 | Latency defaults (speed cap, filter, 60 Hz tick, 35 ms interp) + smaller markers (0.18) + camera zoom corner fix (target 0.4, max 3, zoom in only with 4 markers) | Branch `playercontrol/latency-markers`, synthetic tests + load test pass. **Owner phone test pending** |
 | Characters instead of dots: server runs `PlayerMotion`, display renders walking hero sprites with Phaser (from `Parts/PlayerMovement`); characters can't walk behind the markers (`MARKER_KEEPOUT`) | Branch `playercontrol/characters`, tests + build + browser check. **Owner phone test pending** |
 | Lobby voting + balloon popping + scores (server-run, from `Parts/PlayerMovement`), placeholder display drawing, phone status line | Branch `playercontrol/games`, tests + build + browser check with fake phones. **Owner phone test pending** |
+| Leaderboard: finished rounds go to `Parts/PlayerPortal` (`/api/finish`) for players who came via the portal (`?portal=` signed token); phone gets a Leaderboard link | Branch `playercontrol/leaderboard` (on top of `playercontrol/games` + merged `feature/player-leaderboard-standalone`). Unit tests + e2e with a real portal (SQLite) and a socket bot pass. **Not tested on a phone / with MySQL** |
 | Real-device measurements (accuracy, range, angles, latency, 20 phones) | TODO, see `docs/REPORT.md` |
 
 ## Branches / PRs (CrossTechXperience-Multiplayer/MultiplayerProject)
@@ -26,6 +27,7 @@ Read this first, then `CLAUDE.md` (rules and architecture) and `docs/API.md` (al
 - `playercontrol/latency-markers`: merged into `main` (PR #4).
 - `playercontrol/characters`: merged (PR #6).
 - `playercontrol/games`: lobby voting + balloon popping (no PR yet).
+- `playercontrol/leaderboard`: `playercontrol/games` + merged `feature/player-leaderboard-standalone` (`Parts/PlayerPortal`) + the link between them (no PR).
 - Start new work on a fresh branch from `main` (or from `playercontrol/games` until that's merged).
 - `gh pr edit` fails on this repo (Projects classic deprecation). Use the REST API instead, e.g. `gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -f base=main`.
 
@@ -44,6 +46,12 @@ tools/npm.sh npm run load-test -- --phones 20 --seconds 20
 - The pane rejects the self-signed certificate. Run a plain-HTTP copy of the image instead: `docker run -d --rm --name pc-http -e HTTPS=off -e PORT=8080 -p 8080:8080 playercontrol-playercontrol`, then open `http://localhost:8080/`.
 - **Fake camera:** on the phone page, load `/display/` in an iframe (same origin) and take its `#map` canvas. Optionally draw it small into a 1920x1080 canvas to simulate distance. Call `captureStream(30)` on it and override `navigator.mediaDevices.getUserMedia` to return that stream. Then fill in `#name`, click Join, open Debug and read `#stats`. That gives a true end-to-end test of the browser bundle, including js-aruco2.
 - Stop `pc-http` afterwards.
+
+## Leaderboard (Parts/PlayerPortal) together with Playercontrol
+- Portal (Node 22.13+, no Dockerfile yet): `docker run -d --name portal -p 4310:4310 -e HOST=0.0.0.0 -e GAME_SECRET=<s> -e CONTROLLER_URL=https://<LAN-IP>:8443/ -v "$PWD/Parts/PlayerPortal":/w -w /w node:22-alpine node server.mjs` (SQLite in the folder; MySQL via `MYSQL_URL` needs `npm install` first).
+- Playercontrol `.env`: `LEADERBOARD_URL=http://host.docker.internal:4310`, `LEADERBOARD_SECRET=<s>`, `LEADERBOARD_PUBLIC_URL=http://<LAN-IP>:4310`.
+- Players start at the portal page, tap Play, land on the phone page with `?portal=`. Players who scan the display QR directly are not on the leaderboard.
+- Small portal change made here: `/api/me` returns `gameToken`, `app.js` appends `?portal=` (plus a `flow.test.mjs` check).
 
 ## Gotchas
 - **js-aruco2** exports via top-level `this`, so Vite 8 (Rolldown) sees no exports. `packages/shared/vite-plugin-aruco.ts` (`arucoCjs()`) wraps `aruco.js` and `cv.js`; both Vite configs use it.
