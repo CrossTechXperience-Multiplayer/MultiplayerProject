@@ -18,6 +18,8 @@ export const env = {
   https: process.env.HTTPS === 'off' ? ('off' as const) : ('self-signed' as const),
   certDir: process.env.CERT_DIR || './certs',
   tickHz: num('TICK_HZ', 60),
+  /** Log a phone whose ping (round trip) is above this, at most once per 10 s per phone. */
+  pingWarnMs: num('PING_WARN_MS', 150),
   game: {
     maxPlayers: num('MAX_PLAYERS', 20),
     motion: { ...MOTION, maxSpeed: num('MOVE_SPEED', MOTION.maxSpeed), acceleration: num('MOVE_ACCEL', MOTION.acceleration) },
@@ -37,7 +39,7 @@ export const env = {
     file: process.env.HIGHSCORE_FILE ?? './data/highscores.json',
   },
   client: {
-    aimHz: num('AIM_HZ', 30),
+    aimHz: num('AIM_HZ', 20),
     tickHz: num('TICK_HZ', 60),
     processWidth: num('PROCESS_WIDTH', 640),
     filter: { minCutoff: num('FILTER_MIN_CUTOFF', 2), beta: num('FILTER_BETA', 5), dCutoff: num('FILTER_D_CUTOFF', 1) },

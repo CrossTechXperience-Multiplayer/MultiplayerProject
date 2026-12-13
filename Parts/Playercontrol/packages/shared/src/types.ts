@@ -69,8 +69,8 @@ export type ClientToServer = {
   join: (msg: JoinMsg) => void;
   aim: (msg: AimMsg) => void;
   joinDisplay: () => void;
-  /** Round-trip time probe: server acks immediately. */
-  rtt: (ack: () => void) => void;
+  /** Round-trip time probe: server acks immediately. `lastMs` = the phone's previous ping (null at first), logged by the server when slow. */
+  rtt: (lastMs: number | null, ack: () => void) => void;
 };
 
 export type ServerToClient = {

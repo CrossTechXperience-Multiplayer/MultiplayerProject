@@ -2,6 +2,7 @@ import { io, type Socket } from 'socket.io-client';
 import { AutoZoom, DEFAULT_AUTO_ZOOM, type ClientConfig, type ClientToServer, type ServerToClient, type StatusMsg } from '@playercontrol/shared';
 import { onEachFrame, startCamera, type Camera } from './camera.ts';
 import { GyroIntegrator, requestMotionPermission } from './motion.ts';
+import { AIM_SEND, AimSender, PingStats } from './aimSend.ts';
 import { LostTracking, buzz, setHaptics, statusBuzz } from './haptics.ts';
 import { drawOverlay } from './overlay.ts';
 import { showLandscapeHint, tryLockLandscape } from './orientation.ts';
@@ -79,18 +80,21 @@ $<HTMLFormElement>('join').addEventListener('submit', async (e) => {
   run(name, camera, gyro);
 });
 
+const ms = (v: number | null) => (v === null ? '-' : `${v.toFixed(0)} ms`);
+
 const CROSSHAIR = { none: '#f33', all: '#3f3', some: '#fd3', gyro: '#39f' };
 
 function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
-  const socket: Socket<ServerToClient, ClientToServer> = io();
+  const socket: Socket<ServerToClient, ClientToServer> = io({ transports: ['websocket'] }); // no long-polling: faster start, no getting stuck on weak Wi-Fi
   const tracker = new AimTracker(cfg.processWidth, cfg.filter, cfg.gyro.maxMs, cfg.zoom.roiMargin);
   tracker.roi.enabled = cfg.zoom.roi;
   const zr = camera.zoomRange;
   let camZoomOn = cfg.zoom.camera && !!zr;
   const autoZoom = zr ? new AutoZoom({ ...DEFAULT_AUTO_ZOOM, target: cfg.zoom.target, min: zr.min, max: Math.min(zr.max, cfg.zoom.max) }) : null;
-  const stats = { frames: 0, sent: 0, fps: 0, sendRate: 0, detectMs: 0, rtt: NaN };
+  const stats = { frames: 0, sent: 0, fps: 0, sendRate: 0, detectMs: 0, skipped: 0, skipRate: 0 };
+  const pings = new PingStats();
+  const sender = new AimSender({ hz: cfg.aimHz, ...AIM_SEND });
   let last: TrackResult | null = null;
-  let lastSent = 0;
   let lastStatus: StatusMsg | null = null;
   // Dark screen hint: "look at the big screen" while aiming at it, "point at it" while the markers are lost.
   const tracking = new LostTracking();
@@ -146,18 +150,21 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
     if (change === 'lost') buzz('lost');
     $('crosshair').style.color = $('crosshair').style.borderColor =
       !aim ? CROSSHAIR.none : aim.source === 'gyro' ? CROSSHAIR.gyro : aim.conf === 1 ? CROSSHAIR.all : CROSSHAIR.some;
-    if (aim && socket.connected && now - lastSent >= 1000 / cfg.aimHz) {
+    // Only the newest aim matters: while the previous one is still waiting to go out (slow network), skip this
+    // one instead of queueing it; the next frame sends a fresher one. Volatile = dropped, never buffered.
+    const waiting = socket.io.engine?.writeBuffer.length ?? 0;
+    if (aim && socket.connected && waiting > 0) stats.skipped++;
+    else if (aim && socket.connected && sender.take(aim, now)) {
       socket.volatile.emit('aim', { x: aim.x, y: aim.y, conf: aim.conf, t: Date.now() });
-      lastSent = now;
       stats.sent++;
     }
     if (!$('debug').hidden) drawOverlay(overlay, last);
   });
 
   setInterval(() => {
-    stats.fps = stats.frames; stats.sendRate = stats.sent; stats.frames = stats.sent = 0;
+    stats.fps = stats.frames; stats.sendRate = stats.sent; stats.skipRate = stats.skipped; stats.frames = stats.sent = stats.skipped = 0;
     const t0 = performance.now();
-    if (socket.connected) socket.emit('rtt', () => { stats.rtt = performance.now() - t0; });
+    if (socket.connected) socket.emit('rtt', pings.last, () => { pings.add(performance.now() - t0); });
     renderStats();
   }, 1000);
 
@@ -172,7 +179,7 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
       `fps ${stats.fps}  detect ${stats.detectMs.toFixed(1)} ms`,
       `markers [${last?.markers.map((m) => m.id).join(', ') ?? ''}]  conf ${a ? a.conf.toFixed(2) : '-'}`,
       `aim ${a ? `${a.x.toFixed(3)}, ${a.y.toFixed(3)}` : '-'}`,
-      `sent ${stats.sendRate}/s  rtt ${Number.isNaN(stats.rtt) ? '-' : stats.rtt.toFixed(0)} ms`,
+      `sent ${stats.sendRate}/s  skipped ${stats.skipRate}/s  ping ${ms(pings.last)} (max ${ms(pings.max)} last 10 s)`,
       latencyLine(),
     ].join('\n');
   }
@@ -180,7 +187,7 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
   /** Average added delay after the camera frame: detect + send wait + net + tick wait + display interp. Camera/screen lag not included. */
   function latencyLine(): string {
     const parts = {
-      detect: stats.detectMs, send: 500 / cfg.aimHz, net: Number.isNaN(stats.rtt) ? 0 : stats.rtt / 2,
+      detect: stats.detectMs, send: 500 / cfg.aimHz, net: (pings.last ?? 0) / 2,
       tick: 500 / cfg.tickHz, interp: cfg.interpDelayMs,
     };
     const sum = Object.values(parts).reduce((a, b) => a + b, 0);

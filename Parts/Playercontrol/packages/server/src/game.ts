@@ -204,7 +204,8 @@ export class Game {
     return { t: now, players, match: this.match.state() };
   }
 
-  private playerOf(socketId: string): Player | undefined {
+  /** The player on this socket, if any. */
+  playerOf(socketId: string): Player | undefined {
     const id = this.bySocket.get(socketId);
     return id ? this.players.get(id) : undefined;
   }

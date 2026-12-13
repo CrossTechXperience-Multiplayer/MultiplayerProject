@@ -9,6 +9,7 @@ import { env } from './env.ts';
 import { Game } from './game.ts';
 import { Highscores } from './highscores.ts';
 import { createLeaderboard } from './leaderboard.ts';
+import { SlowPings } from './ping.ts';
 import { loadOrCreateCert } from './tls.ts';
 
 const here = dirname(fileURLToPath(import.meta.url)); // packages/server/dist
@@ -18,7 +19,9 @@ app.use('/display', express.static(resolve(here, '../../display/dist')));
 app.use(express.static(resolve(here, '../../controller/dist')));
 
 const server = env.https === 'off' ? createHttp(app) : createHttps(await loadOrCreateCert(env.certDir), app);
-const io = new Server<ClientToServer, ServerToClient>(server);
+// WebSocket only: no slow HTTP long-polling start, and no getting stuck on it on weak Wi-Fi.
+const io = new Server<ClientToServer, ServerToClient>(server, { transports: ['websocket'] });
+const slowPings = new SlowPings(env.pingWarnMs);
 const leaderboard = createLeaderboard(env.leaderboard);
 const highscores = new Highscores(env.leaderboard);
 const game = new Game({
@@ -45,7 +48,12 @@ io.on('connection', (socket) => {
   });
   socket.on('aim', (msg) => { game.aim(socket.id, msg, Date.now()); });
   socket.on('joinDisplay', () => { void socket.join('display'); socket.emit('highscores', highscores.message(game.identities())); });
-  socket.on('rtt', (ack) => { if (typeof ack === 'function') ack(); });
+  socket.on('rtt', (lastMs, ack) => {
+    if (typeof ack === 'function') ack();
+    const p = game.playerOf(socket.id);
+    const line = p && slowPings.report(p.id, p.name, lastMs, Date.now());
+    if (line) console.log(line);
+  });
   socket.on('disconnect', () => { game.disconnect(socket.id, Date.now()); });
 });
 

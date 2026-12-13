@@ -30,6 +30,8 @@ docker compose up -d --build
 
 ## Socket.IO messages
 
+WebSocket only (server and pages set `transports: ['websocket']`): no HTTP long-polling start, which is slow and can get stuck on weak Wi-Fi.
+
 Types live in `packages/shared/src/types.ts`.
 
 | Direction | Event | Payload | Notes |
@@ -37,8 +39,8 @@ Types live in `packages/shared/src/types.ts`.
 | phone → server | `join` | `{ name, rejoinId?, portal? }` | `rejoinId` = previous `joined.id`. Reclaims the player within `RECONNECT_GRACE_MS`. Sent again on every reconnect. `portal` = the `?portal=` token the player portal put on the phone URL (see Leaderboard); a valid one puts this player's rounds on the leaderboard, an invalid one is ignored. |
 | server → phone | `joined` | `{ id, color, name }` | Name is sanitized (max 16 chars) and made unique (`Bob 2`). |
 | server → phone | `joinError` | `{ reason }` | E.g. game full (`MAX_PLAYERS`). |
-| phone → server | `aim` | `{ x, y, conf, t }` | Map space 0..1. `conf` = visible markers / 4, or `GYRO_CONF` (0.1) while gyro bridging. `t` = phone ms. Volatile, at most `AIM_HZ`/s, only while camera or gyro gives an aim. Server ignores invalid values and clamps to 0..1. |
-| phone → server | `rtt` | ack callback | Round-trip probe; server acks immediately. |
+| phone → server | `aim` | `{ x, y, conf, t }` | Map space 0..1. `conf` = visible markers / 4, or `GYRO_CONF` (0.1) while gyro bridging. `t` = phone ms. Volatile, only while camera or gyro gives an aim, at most `AIM_HZ`/s (20) and only when the aim moved more than 0.002 or `conf` changed, plus a keep-alive every 0.5 s (`aimSend.ts`). Skipped while the previous message is still waiting to go out, so only the newest aim is sent. Server ignores invalid values and clamps to 0..1. |
+| phone → server | `rtt` | `lastMs` (number or null), ack callback | Ping probe, 1/s; server acks immediately. `lastMs` = the phone's previous ping; above `PING_WARN_MS` (150) the server logs "slow network: <name> ping N ms", at most once per 10 s per phone (`ping.ts`, `SlowPings`). |
 | display → server | `joinDisplay` | none | Joins room `display`. |
 | server → display | `state` | `{ t, players: [{ id, name, color, x, y, vx, vy, conf, leave, ax, ay }], match }` | Every tick (`TICK_HZ`), volatile (dropped rather than queued). `x, y` = the character's feet, `vx, vy` = its velocity (map space per second, drives the walk animation). `conf` = 0 when the aim is stale or the player is disconnected. `leave` = 0..1, how far the leave-field timer has run. `ax, ay` = where the phone points (raw aim, clamped 0..1, not the walk target), `null` while there is no fresh aim (stale or disconnected). `match` = `MatchState`: `phase` (`lobby` → `intro` → `countdown` → `play` → `results` → `lobby`), `timeLeft` (s; lobby: vote timer, `null` while nobody votes), `world`, `portals` (lobby: `{ world, x, y, rx, ry, votes, leading }`), `balloons` (play: `{ id, x, y, r, kind, color, points }`, round balloon, x/y = its centre, r = radius in map heights), `props` (world being played: `{ kind: 'bush', x, y, r }`, round obstacles, x/y = footprint centre, r = footprint radius in map heights; empty in the lobby), `scores` (this round, best first), `totals` (all rounds since the server started), `crowned` (who wears a crown: a round's winners, most points, ties all win, never with 0 points; they keep it through the next round they play, until that round ends, then that round decides; players who sit a round out keep theirs; `knockCrown` can take it off earlier). Positions in map space. |
 | server → display | `pop` | `{ balloonId, playerId, kind, color, points, x, y }` | One per popped balloon, reliable (not volatile), for the effect. |
@@ -126,6 +128,7 @@ The lobby board. With `LEADERBOARD_URL` set it shows the portal's `GET /api/lead
 | `arucoCjs()` (`vite-plugin-aruco.ts`) | Vite plugin that wraps js-aruco2 (which exports via top-level `this`) so the browser bundle works. |
 
 ## Phone (`packages/controller/src`)
+- `aimSend.ts`: `AimSender.take(aim, now)` = send this aim now? (max `hz`/s, only after a move > `minMove` or a `conf` change, else a keep-alive every `keepAliveMs`; `AIM_SEND`). `PingStats` keeps the last 10 pings: `last`, `max`. The Debug panel shows `sent N/s  skipped N/s  ping X (max Y last 10 s)`.
 - `haptics.ts`: vibration (`navigator.vibrate`, Android Chrome; iPhones ignore it). `PATTERNS` per `BuzzKind` (pop 70 ms, gold 3 strong pulses; shorter than ~50 ms is barely felt) (the `feel` kinds plus `tick`, `go`, `lost`), `buzz(kind)`, `setHaptics(on)` (the "vibration" switch in the debug panel). `statusBuzz(prev, next)` = a buzz from the phone's own `status`: a tick per countdown second, "go" when play starts, a tick per second on the leave field. `LostTracking.update(hasAim, now)` reports 'lost' after 400 ms without aim (the gyro already bridges short gaps) and 'found' at once; on 'lost' the phone buzzes softly and the dark screen's hint turns orange: "📷 Point at the big screen" (also before the first aim).
 - On the leave field the game line reads "Leaving in 3… step off the red field to stay"; on `left` the camera stops and `#bye` shows "Thanks for playing!".
 - Join is one-shot: the first tap disables the button and later taps are ignored (re-enabled only if the camera fails), so spamming Join can't create several players.
@@ -154,7 +157,7 @@ The lobby board. With `LEADERBOARD_URL` set it shows the portal's `GET /api/lead
 
 ## Config (`.env`)
 
-See `.env.example`; every value is commented there. Server-side: `PORT`, `HTTPS`, `MAX_PLAYERS`, `TICK_HZ`, `MOVE_SPEED`, `MOVE_ACCEL`, `AIM_TIMEOUT_MS`, `RECONNECT_GRACE_MS`. Sent to the pages: `AIM_HZ`, `PROCESS_WIDTH`, `FILTER_*`, `CAMERA_WIDTH`, `CAMERA_HEIGHT`, `CAMERA_FPS`, `CAMERA_EXPOSURE_COMP`, `GYRO_MAX_MS`, `ZOOM_ROI`, `ZOOM_CAMERA`, `ZOOM_TARGET`, `ZOOM_MAX`, `ROI_MARGIN`, `INTERP_DELAY_MS`, `PUBLIC_URL`, `LEADERBOARD_PUBLIC_URL` (as `leaderboardUrl`). Leaderboard (server only): `LEADERBOARD_URL`, `LEADERBOARD_SECRET`, `LEADERBOARD_ROOM`, `LEADERBOARD_TIMEOUT_MS`. Highscore board: `HIGHSCORE_PERIOD`, `HIGHSCORE_REFRESH_MS`. Booleans accept `on`/`off`.
+See `.env.example`; every value is commented there. Server-side: `PORT`, `HTTPS`, `MAX_PLAYERS`, `TICK_HZ`, `PING_WARN_MS`, `MOVE_SPEED`, `MOVE_ACCEL`, `AIM_TIMEOUT_MS`, `RECONNECT_GRACE_MS`. Sent to the pages: `AIM_HZ`, `PROCESS_WIDTH`, `FILTER_*`, `CAMERA_WIDTH`, `CAMERA_HEIGHT`, `CAMERA_FPS`, `CAMERA_EXPOSURE_COMP`, `GYRO_MAX_MS`, `ZOOM_ROI`, `ZOOM_CAMERA`, `ZOOM_TARGET`, `ZOOM_MAX`, `ROI_MARGIN`, `INTERP_DELAY_MS`, `PUBLIC_URL`, `LEADERBOARD_PUBLIC_URL` (as `leaderboardUrl`). Leaderboard (server only): `LEADERBOARD_URL`, `LEADERBOARD_SECRET`, `LEADERBOARD_ROOM`, `LEADERBOARD_TIMEOUT_MS`. Highscore board: `HIGHSCORE_PERIOD`, `HIGHSCORE_REFRESH_MS`. Booleans accept `on`/`off`.
 
 ## Tools
 

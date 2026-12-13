@@ -29,7 +29,7 @@ addEventListener('resize', sizeQr);
 document.getElementById('url')!.textContent = joinUrl;
 
 const interp = new Interpolator(cfg.interpDelayMs);
-const socket: Socket<ServerToClient, ClientToServer> = io();
+const socket: Socket<ServerToClient, ClientToServer> = io({ transports: ['websocket'] }); // server is WebSocket-only
 let states = 0, stateRate = 0;
 socket.on('connect', () => socket.emit('joinDisplay'));
 let match: MatchState | null = null; // newest, not interpolated (timers and lists only)
