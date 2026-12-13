@@ -41,6 +41,7 @@ Types live in `packages/shared/src/types.ts`.
 | server → display | `state` | `{ t, players: [{ id, name, color, x, y, vx, vy, conf }], match }` | Every tick (`TICK_HZ`), volatile (dropped rather than queued). `x, y` = the character's feet, `vx, vy` = its velocity (map space per second, drives the walk animation). `conf` = 0 when the aim is stale or the player is disconnected. `match` = `MatchState`: `phase` (`lobby` → `intro` → `countdown` → `play` → `results` → `lobby`), `timeLeft` (s; lobby: vote timer, `null` while nobody votes), `world`, `portals` (lobby: `{ world, x, y, rx, ry, votes, leading }`), `balloons` (play: `{ id, x, y, r, kind, color, points }`, round balloon, x/y = its centre, r = radius in map heights), `props` (world being played: `{ kind: 'bush', x, y, r }`, round obstacles, x/y = footprint centre, r = footprint radius in map heights; empty in the lobby), `scores` (this round, best first), `totals` (all rounds since the server started). Positions in map space. |
 | server → display | `pop` | `{ balloonId, playerId, kind, color, points, x, y }` | One per popped balloon, reliable (not volatile), for the effect. |
 | server → phone | `status` | `{ phase, timeLeft, world, points, total, rank, players }` | Twice a second and right after `joined`. `points` = this round, `total`/`rank` = overall (rank `null` before the first round). |
+| server → display | `highscores` | `HighscoresMsg { title, source: 'portal' \| 'local', rows: { rank, name, points, playerId }[] }` | On `joinDisplay` and whenever the board changes (checked every second). Up to 10 rows; `playerId` = the game player the row belongs to when they are connected now (portal rows matched via the portal id), else null. |
 
 ## Server behaviour (`packages/server/src/game.ts`, class `Game`)
 
@@ -83,6 +84,18 @@ Players who joined without the portal play normally and stay off the leaderboard
 | `roundEntries(result, portalIds, matchId, room)` | `FinishBody[]` for the players with a portal id. |
 | `createLeaderboard(opts, fetch?, log?)` | `{ enabled, verify(token, now), submit(result, portalIds) }`. `submit` never rejects. |
 
+## Highscore board (`packages/server/src/highscores.ts`)
+
+The lobby board. With `LEADERBOARD_URL` set it shows the portal's `GET /api/leaderboard?period=<HIGHSCORE_PERIOD>` (best single round per registered player, top 10), re-read every `HIGHSCORE_REFRESH_MS` (15 s) and right after a round's results were sent. Without a portal, or while it can't be reached, it shows this server's own best round per player since it started (`title` "Today", in memory, 0-point rounds left out), so QR players appear too. One log line when it switches between the two.
+
+| Export | Does |
+|---|---|
+| `Highscores(opts, fetch?, log?)` | `recordRound(result)` (local best), `refresh()` (never rejects), `message(identities) → HighscoresMsg`, `usesPortal`. |
+| `portalRows(rows, identities)` | Portal rows → board rows; ties share a rank; top 10. |
+| `parsePeriod(raw)` | `weekly` (default) \| `monthly` \| `all-time`. |
+
+`Game.identities()` = connected players' `{ id, portalId }`.
+
 ## Shared (`packages/shared/src`, imported as `@playercontrol/shared`)
 
 | Export | Does |
@@ -120,6 +133,7 @@ Players who joined without the portal play normally and stay off the leaderboard
 - `main.ts`: a Phaser game (1920x1080, letterboxed to 16:9) with `StageScene`, plus a 2D overlay canvas (device resolution) for markers, grid and targets, and the HTML QR code and info line.
 - `stage.ts`: `StageScene({ players, match, takePops })` draws the floor, one `CharacterView` per player from the interpolated state (they pop in on join and out on leave), and the match through `GameView`.
 - `gameView.ts`: **placeholder** match rendering, meant to be replaced by the real layout: portals (`portalView.ts`: gold arch with a glow in the world's colour on a coloured pad, name + tagline above, vote count below; brighter while voted for, pulsing when leading), balloons (round, no rope), pop effect, timer/phase line, results board. `update(matchState)`, `pop(popMsg)`. The QR code shows only in the lobby (`main.ts`).
+- `highscoreView.ts`: the highscore board lying on the lobby floor right of the portal (`BOARD`: x 1190, y 250, 400 wide, header + 10 rows of 54 px; clear of the marker keep-outs, tested). Drawn under the characters so they walk over it. The row under a character's feet glows in that player's colour; names of connected players show in their colour; standing on your own row makes the character `celebrate()` (big hop) with a star burst, every 1.6 s while you stay. `rowAt(x, y)` = row under a point. Hidden outside the lobby.
 - `worldView.ts`: art per world (`ART`: floor image + one sprite per prop kind, in `public/worlds/<id>/`), `preloadWorlds(scene)`, `WorldView.update(matchState)`: during a round it covers the map with the world's floor (16:9 image, e.g. Dreams 1536x864; other shapes are cropped) and stands a sprite on each prop footprint (depth = footprint centre, so characters behind a bush are hidden by it). Nothing in the lobby.
 - `characters/CharacterView.ts`: walking character from `Parts/PlayerMovement` (rigged hero sprite: steps, lean, dust, arrival hop, squash, idle sway; tune in `ANIM`). `update(pose, dt, nowMs)` with `Pose = { pos, vel, lost }` in world units. A ring in the player's colour, a name tag, and a "point at the screen" hint while `conf` = 0.
 - `characters/skins.ts`: `SKINS`, `preloadSkins(scene)`, `getRig`, `skinFor(playerId)` (stable skin per player). Sprites in `packages/display/public/sprites/`; make new ones with `Parts/PlayerMovement/tools/cutout.py`.
@@ -127,7 +141,7 @@ Players who joined without the portal play normally and stay off the leaderboard
 
 ## Config (`.env`)
 
-See `.env.example`; every value is commented there. Server-side: `PORT`, `HTTPS`, `MAX_PLAYERS`, `TICK_HZ`, `MOVE_SPEED`, `MOVE_ACCEL`, `AIM_TIMEOUT_MS`, `RECONNECT_GRACE_MS`. Sent to the pages: `AIM_HZ`, `PROCESS_WIDTH`, `FILTER_*`, `CAMERA_WIDTH`, `CAMERA_HEIGHT`, `CAMERA_FPS`, `CAMERA_EXPOSURE_COMP`, `GYRO_MAX_MS`, `ZOOM_ROI`, `ZOOM_CAMERA`, `ZOOM_TARGET`, `ZOOM_MAX`, `ROI_MARGIN`, `INTERP_DELAY_MS`, `PUBLIC_URL`, `LEADERBOARD_PUBLIC_URL` (as `leaderboardUrl`). Leaderboard (server only): `LEADERBOARD_URL`, `LEADERBOARD_SECRET`, `LEADERBOARD_ROOM`, `LEADERBOARD_TIMEOUT_MS`. Booleans accept `on`/`off`.
+See `.env.example`; every value is commented there. Server-side: `PORT`, `HTTPS`, `MAX_PLAYERS`, `TICK_HZ`, `MOVE_SPEED`, `MOVE_ACCEL`, `AIM_TIMEOUT_MS`, `RECONNECT_GRACE_MS`. Sent to the pages: `AIM_HZ`, `PROCESS_WIDTH`, `FILTER_*`, `CAMERA_WIDTH`, `CAMERA_HEIGHT`, `CAMERA_FPS`, `CAMERA_EXPOSURE_COMP`, `GYRO_MAX_MS`, `ZOOM_ROI`, `ZOOM_CAMERA`, `ZOOM_TARGET`, `ZOOM_MAX`, `ROI_MARGIN`, `INTERP_DELAY_MS`, `PUBLIC_URL`, `LEADERBOARD_PUBLIC_URL` (as `leaderboardUrl`). Leaderboard (server only): `LEADERBOARD_URL`, `LEADERBOARD_SECRET`, `LEADERBOARD_ROOM`, `LEADERBOARD_TIMEOUT_MS`. Highscore board: `HIGHSCORE_PERIOD`, `HIGHSCORE_REFRESH_MS`. Booleans accept `on`/`off`.
 
 ## Tools
 

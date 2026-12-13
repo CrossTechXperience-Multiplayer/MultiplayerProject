@@ -21,6 +21,7 @@ Read this first, then `CLAUDE.md` (rules and architecture) and `docs/API.md` (al
 | Lobby voting + balloon popping + scores (server-run, from `Parts/PlayerMovement`), placeholder display drawing, phone status line | Branch `playercontrol/games`, tests + build + browser check with fake phones. **Owner phone test pending** |
 | Dreams world: plaza floor + cherry blossom bushes as obstacles; lobby offers only worlds with art (now only Dreams) | Branch `playercontrol/dreams` (from `playercontrol/games`), tests + build + browser check. **Owner phone test pending** |
 | Leaderboard: finished rounds go to `Parts/PlayerPortal` (`/api/finish`) for players who came via the portal (`?portal=` signed token); phone gets a Leaderboard link | Branch `playercontrol/leaderboard` (on top of `playercontrol/games` + merged `feature/player-leaderboard-standalone`). Unit tests + e2e with a real portal (SQLite) and a socket bot pass. **Not tested on a phone / with MySQL** |
+| Highscore board on the lobby floor (portal top 10, fallback "Today"); rows glow under characters, own name = hop + stars | Branch `playercontrol/highscores` (landscape-hint + leaderboard). Unit tests + browser check. **Owner test pending** |
 | Real-device measurements (accuracy, range, angles, latency, 20 phones) | TODO, see `docs/REPORT.md` |
 
 ## Branches / PRs (CrossTechXperience-Multiplayer/MultiplayerProject)

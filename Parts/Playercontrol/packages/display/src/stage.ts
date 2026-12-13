@@ -1,12 +1,13 @@
 import Phaser from 'phaser';
-import { WORLD_H, WORLD_W, type MatchState, type PlayerState, type PopMsg } from '@playercontrol/shared';
+import { WORLD_H, WORLD_W, type HighscoresMsg, type MatchState, type PlayerState, type PopMsg } from '@playercontrol/shared';
 import { CharacterView } from './characters/CharacterView.ts';
 import { preloadSkins, skinFor } from './characters/skins.ts';
 import { GameView } from './gameView.ts';
+import { HighscoreView } from './highscoreView.ts';
 import { preloadWorlds } from './worldView.ts';
 
 /** What the stage reads each frame (from main.ts). */
-export type StageFeed = { players: () => PlayerState[]; match: () => MatchState | null; takePops: () => PopMsg[] };
+export type StageFeed = { players: () => PlayerState[]; match: () => MatchState | null; takePops: () => PopMsg[]; takeHighscores: () => HighscoresMsg | null };
 
 /**
  * The play area: floor + one walking character per player, plus the match (GameView: portals, balloons, scores). Positions come from the server
@@ -15,6 +16,7 @@ export type StageFeed = { players: () => PlayerState[]; match: () => MatchState 
 export class StageScene extends Phaser.Scene {
   private views = new Map<string, CharacterView>();
   private matchView!: GameView;
+  private highscores!: HighscoreView;
 
   constructor(private feed: StageFeed) {
     super('stage');
@@ -33,6 +35,7 @@ export class StageScene extends Phaser.Scene {
     for (let x = 0; x <= WORLD_W; x += 120) g.lineBetween(x, 0, x, WORLD_H);
     for (let y = 0; y <= WORLD_H; y += 90) g.lineBetween(0, y, WORLD_W, y);
     this.matchView = new GameView(this);
+    this.highscores = new HighscoreView(this);
   }
 
   update(_time: number, deltaMs: number): void {
@@ -56,6 +59,9 @@ export class StageScene extends Phaser.Scene {
         now,
       );
     }
+    const board = this.feed.takeHighscores();
+    if (board) this.highscores.setBoard(board);
+    this.highscores.update(this.feed.match(), this.feed.players(), this.views, now);
     for (const [id, view] of this.views) {
       if (seen.has(id)) continue;
       this.views.delete(id);

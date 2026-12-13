@@ -1,4 +1,5 @@
 import { MOTION, type ClientConfig } from '@playercontrol/shared';
+import { parsePeriod } from './highscores.ts';
 
 const bool = (key: string, fallback: boolean): boolean => {
   const raw = process.env[key]?.trim().toLowerCase();
@@ -29,6 +30,9 @@ export const env = {
     secret: process.env.LEADERBOARD_SECRET || '',
     room: process.env.LEADERBOARD_ROOM || '',
     timeoutMs: num('LEADERBOARD_TIMEOUT_MS', 3000),
+    /** Lobby highscore board: portal period (weekly | monthly | all-time) and how often it is re-read. */
+    period: parsePeriod(process.env.HIGHSCORE_PERIOD),
+    refreshMs: num('HIGHSCORE_REFRESH_MS', 15000),
   },
   client: {
     aimHz: num('AIM_HZ', 30),

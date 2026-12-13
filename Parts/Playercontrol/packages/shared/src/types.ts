@@ -44,6 +44,11 @@ export type StateMsg = { t: number; players: PlayerState[]; match: MatchState };
 /** A balloon was popped (sent reliably to the display, for the effect). x, y in map space. */
 export type PopMsg = { balloonId: number; playerId: string; kind: 'normal' | 'gold'; color: string; points: number; x: number; y: number };
 /** Per-player summary for the phone (~2/s and on phase changes). */
+/** One row of the lobby highscore board. playerId = the game player it belongs to, when connected now. */
+export type HighscoreRow = { rank: number; name: string; points: number; playerId: string | null };
+/** Lobby highscore board: the PlayerPortal leaderboard (source 'portal') or this server's best rounds today ('local'). */
+export type HighscoresMsg = { title: string; source: 'portal' | 'local'; rows: HighscoreRow[] };
+
 export type StatusMsg = { phase: Phase; timeLeft: number | null; world: string | null; points: number; total: number; rank: number | null; players: number };
 
 export type ClientToServer = {
@@ -60,6 +65,8 @@ export type ServerToClient = {
   state: (msg: StateMsg) => void;
   pop: (msg: PopMsg) => void;
   status: (msg: StatusMsg) => void;
+  /** To the display: on join and whenever the board changes. */
+  highscores: (msg: HighscoresMsg) => void;
 };
 
 /** Runtime settings served at GET /api/config. */

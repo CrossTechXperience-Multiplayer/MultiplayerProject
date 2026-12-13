@@ -72,6 +72,7 @@ export class CharacterView {
   private sq = 0; // squash/stretch spring (negative = squashed)
   private sqVel = 0;
   private hopT = -1; // 0..1 while doing the arrival hop, -1 otherwise
+  private hopBoost = 1; // hop height factor (celebrate() hops higher)
   private nextBlinkAt = 0;
   private blinkUntil = 0;
   private time = Math.random() * 1000; // offset so characters don't breathe in sync
@@ -168,7 +169,7 @@ export class CharacterView {
       this.hopT = -1;
     }
     if (!walking && this.lastState === 'walk') {
-      if (this.walkTime > ANIM.hopAfterWalk) this.hopT = 0;
+      if (this.walkTime > ANIM.hopAfterWalk) { this.hopT = 0; this.hopBoost = 1; }
       else this.sqVel -= 3;
     }
     this.walkTime = walking ? this.walkTime + dt : 0;
@@ -200,7 +201,7 @@ export class CharacterView {
         this.puff(m, -14, 1);
         this.puff(m, 14, 1);
       } else {
-        hopY = Math.sin(this.hopT * Math.PI) * ANIM.hopHeight;
+        hopY = Math.sin(this.hopT * Math.PI) * ANIM.hopHeight * this.hopBoost;
         if (this.hopT < 0.15) this.sq = Math.max(this.sq, 0.06); // stretch on take-off
       }
     }
@@ -268,6 +269,13 @@ export class CharacterView {
     }
     this.eyelids!.setVisible(nowMs < this.blinkUntil);
     this.orbGlow!.setScale(1 + Math.sin(this.time * 3) * 0.2);
+  }
+
+  /** A big happy hop (e.g. standing on your own name on the highscore board). */
+  celebrate() {
+    if (this.hopT >= 0) return;
+    this.hopT = 0;
+    this.hopBoost = 2.6;
   }
 
   /** A little dust cloud at the feet that drifts back and fades. */

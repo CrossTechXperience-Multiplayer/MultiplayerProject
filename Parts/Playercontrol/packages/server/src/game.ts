@@ -130,6 +130,11 @@ export class Game {
     return p ? this.match.status(p.id, this.players.size) : null;
   }
 
+  /** Connected players' game and portal ids (for the highscore board). */
+  identities(): { id: string; portalId: string | null }[] {
+    return [...this.players.values()].flatMap((p) => (p.socketId ? [{ id: p.id, portalId: p.portalId }] : []));
+  }
+
   /** Socket ids of connected players. */
   playerSockets(): string[] {
     return [...this.players.values()].flatMap((p) => (p.socketId ? [p.socketId] : []));
