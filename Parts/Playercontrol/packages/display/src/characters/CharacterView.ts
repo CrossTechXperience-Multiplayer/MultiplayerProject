@@ -196,6 +196,36 @@ export class CharacterView {
 
   // ---------------------------------------------------------------- per frame
 
+  private iced = false;
+  powerPose(kind?: 'ice' | 'bat', elapsed = 0, direction = 1) {
+    if (this.iced !== (kind === 'ice')) {
+      this.iced = kind === 'ice';
+      const tint = (group: Phaser.GameObjects.Container) => {
+        for (const part of group.list) {
+          if (part instanceof Phaser.GameObjects.Container) tint(part);
+          if (part instanceof Phaser.GameObjects.Image) part.setTint(this.iced ? 0x62ceff : 0xffffff);
+        }
+      };
+      tint(this.body);
+    }
+    this.body.x = 0;
+    if (!kind) return;
+    this.hopT = -1;
+    this.walkTime = 0;
+    this.body.setPosition(0,0).setRotation(0).setScale(this.facing,1);
+    if (kind === 'bat') {
+      const fall = Math.min(1,elapsed/190,(1500-elapsed)/200);
+      this.body.x = direction*fall*19;
+      this.body.rotation = direction*fall*(.38+.63*Math.sin(Math.min(1,elapsed/350)*Math.PI));
+      this.body.scaleY = 1-.34*fall;
+      this.body.y = -10*Math.sin(Math.min(1,elapsed/210)*Math.PI);
+      if (this.legL && this.legR) {
+        this.legL.rotation = .95*fall;
+        this.legR.rotation = -.95*fall;
+      }
+    }
+  }
+
   update(m: Pose, dt: number, nowMs: number) {
     this.time += dt;
     this.root.setPosition(m.pos.x, m.pos.y);

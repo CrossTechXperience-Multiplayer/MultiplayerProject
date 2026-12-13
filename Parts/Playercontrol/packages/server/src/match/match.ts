@@ -3,6 +3,7 @@ import {
   type MatchState, type Phase, type PlayerMotion, type RoundScore, type StatusMsg, type WorldInfo,
 } from '@playercontrol/shared';
 import { BALLOON, BalloonRound, type PopEvent } from './balloons.ts';
+import { Powers } from './powers.ts';
 import { LAYOUTS, type Prop } from './layouts.ts';
 import { PAD, VoteRound } from './lobby.ts';
 import { Scoreboard, type RoundResult } from './scoreboard.ts';
@@ -35,6 +36,8 @@ export class Match {
   private left = 0; // seconds left in timed phases
   private vote: VoteRound;
   private round: BalloonRound | null = null;
+  private powers?: Powers;
+  locked(id: string, now: number) { return this.powers?.locked(id,now) ?? false; }
   private world: WorldInfo | null = null;
   /** Called after every finished round (after the in-memory scoreboard), e.g. to send it to the leaderboard. */
   onRoundEnd: ((result: RoundResult) => void) | null = null;
@@ -69,12 +72,19 @@ export class Match {
         if ((this.left -= dt) <= 0) {
           this.round = new BalloonRound({ bounds: WALK_BOUNDS, keepout: MARKER_KEEPOUT, obstacles: this.props() }, this.rnd);
           this.round.start(now, this.roundPlayers(active));
+          this.powers = new Powers(now, this.rnd);
           this.startedAt = now;
           this.enter('play', BALLOON.roundSeconds);
         }
         return [];
       case 'play': {
-        const pops = this.round!.update(now, this.roundPlayers(active));
+        const mobile = active.filter(p => !this.locked(p.id, now));
+        const pops = this.round!.update(now, this.roundPlayers(mobile));
+        this.powers!.update(now, this.roundPlayers(active), this.round!, this.props());
+        for (const p of active) if (this.locked(p.id, now)) {
+          p.motion.vel.x = 0;
+          p.motion.vel.y = 0;
+        }
         if ((this.left -= dt) <= 0) this.endRound();
         return pops;
       }
@@ -102,6 +112,7 @@ export class Match {
     const max = this.vote.maxVotes;
     return {
       phase: this.phase,
+      powers: this.powers?.state(),
       timeLeft: lobby ? (max > 0 ? Math.max(0, this.vote.timeLeft) : null) : Math.max(0, this.left),
       world: this.world,
       portals: lobby
@@ -126,6 +137,7 @@ export class Match {
     const rank = s.totals.findIndex((t) => t.playerId === playerId);
     return {
       phase: s.phase,
+      power: this.powers?.status(playerId),
       timeLeft: s.timeLeft === null ? null : Math.ceil(s.timeLeft),
       world: s.world?.name ?? null,
       points: this.round?.scores.get(playerId) ?? 0,
@@ -146,6 +158,7 @@ export class Match {
   }
 
   private endRound(): void {
+    this.powers = undefined;
     const scores = this.roundScores();
     const result: RoundResult = {
       game: 'balloons', worldId: this.world?.id ?? '', endedAt: Date.now(), startedAt: this.startedAt,

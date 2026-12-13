@@ -6,6 +6,7 @@ import { GameView } from './gameView.ts';
 import { HighscoreView } from './highscoreView.ts';
 import { LeaveView } from './leaveView.ts';
 import { preloadWorlds } from './worldView.ts';
+import { PowerView, preloadPowers } from './powerView.ts';
 
 /** What the stage reads each frame (from main.ts). */
 export type StageFeed = { players: () => PlayerState[]; match: () => MatchState | null; takePops: () => PopMsg[]; takeHighscores: () => HighscoresMsg | null };
@@ -19,12 +20,14 @@ export class StageScene extends Phaser.Scene {
   private matchView!: GameView;
   private highscores!: HighscoreView;
   private leave!: LeaveView;
+  private powers!: PowerView;
 
   constructor(private feed: StageFeed) {
     super('stage');
   }
 
   preload(): void {
+    preloadPowers(this);
     for (const key of ['float','pop','gold-pop']) {
       this.load.spritesheet(key, '/display/balloons/balloon-' + key + '-sheet.png', {
         frameWidth: key === 'float' ? 384 : 256, frameHeight: 864,
@@ -57,6 +60,7 @@ export class StageScene extends Phaser.Scene {
     this.matchView = new GameView(this);
     this.highscores = new HighscoreView(this);
     this.leave = new LeaveView(this);
+    this.powers = new PowerView(this);
   }
 
   update(_time: number, deltaMs: number): void {
@@ -75,13 +79,17 @@ export class StageScene extends Phaser.Scene {
         this.tweens.add({ targets: view.root, scale: 1, duration: 450, ease: 'Back.Out' });
         this.views.set(p.id, view);
       }
+      const powers = this.feed.match()?.powers;
+      const lock = powers?.locks[p.id];
       view.update(
-        { pos: { x: p.x * WORLD_W, y: p.y * WORLD_H }, vel: { x: p.vx * WORLD_W, y: p.vy * WORLD_H }, lost: p.conf === 0 },
+        { pos: { x: p.x * WORLD_W, y: p.y * WORLD_H }, vel: lock ? { x:0,y:0 } : { x: p.vx * WORLD_W, y: p.vy * WORLD_H }, lost: p.conf === 0 },
         dt,
         now,
       );
+      view.powerPose(lock?.kind, lock && powers ? 1500 + powers.now - lock.until : 0, lock?.direction);
       view.setCrown(crowned.has(p.id));
     }
+    this.powers.update(this.feed.match(),this.views,dt);
     const board = this.feed.takeHighscores();
     if (board) this.highscores.setBoard(board);
     this.highscores.update(this.feed.match(), this.feed.players(), this.views, now);

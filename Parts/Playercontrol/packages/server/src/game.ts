@@ -126,7 +126,11 @@ export class Game {
     }
     const all = [...this.players.values()].map((p) => p.motion);
     const props = this.match.props();
-    for (const m of all) { m.obstacles = props; m.update(dt, separation(m, all), WALK_BOUNDS); }
+    for (const p of this.players.values()) {
+      if (this.match.locked(p.id, now)) continue;
+      p.motion.obstacles = props;
+      p.motion.update(dt, separation(p.motion, all), WALK_BOUNDS);
+    }
     this.leaveField(dt);
     const players = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, motion: p.motion, active: p.socketId !== null }));
     for (const ev of this.match.step(dt, now, players)) {

@@ -95,3 +95,32 @@ export function popSound(pop: PopMsg) {
   play('pop', .46, .38, .39);
   play('points', pop.points > 1 ? .28 : .13, pop.points > 1 ? 2.21 : 0, .66, false, .065);
 }
+
+export function powerSound(kind: string) {
+  if (!enabled) return;
+  // Short envelopes keep cues audible over simultaneous balloon pops.
+  function tone(hz: number, end: number, delay: number, length: number, wave: OscillatorType = 'sine') {
+    const oscillator = context.createOscillator(), gain = context.createGain();
+    const t = context.currentTime + delay;
+    oscillator.type = wave;
+    oscillator.frequency.setValueAtTime(hz,t);
+    oscillator.frequency.exponentialRampToValueAtTime(end,t+length);
+    gain.gain.setValueAtTime(0,t);
+    gain.gain.linearRampToValueAtTime(.105,t+.008);
+    gain.gain.exponentialRampToValueAtTime(.0001,t+length);
+    oscillator.connect(gain).connect(output);
+    oscillator.start(t);
+    oscillator.stop(t+length);
+  }
+  if (kind === 'open') [392,494,587,784].forEach((f,i)=>tone(f,f*1.01,i*.115,.27));
+  if (kind === 'ice') [1300,1740,2200].forEach((f,i)=>tone(f,f*.7,i*.035,.4));
+  if (kind === 'break') {
+    play('pop',.22,.39,.2).source.playbackRate.value=1.8;
+    for (let i=0;i<5;i++) tone(2500-i*270,700,i*.024,.12,'triangle');
+  }
+  if (kind === 'bat') {
+    play('pop',.5,2.31,.3).source.playbackRate.value=.75;
+    tone(360,65,0,.26,'triangle');
+  }
+  if (kind === 'thief') { tone(880,245,0,.21); tone(440,1320,.14,.33); }
+}

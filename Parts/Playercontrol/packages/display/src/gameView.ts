@@ -97,8 +97,7 @@ function hudText(m: MatchState): string {
     case 'intro': return `${m.world?.name ?? ''}\nWalk into the balloons to pop them!`;
     case 'countdown': return secs(m.timeLeft);
     case 'play': {
-      const top = m.scores.slice(0, 3).map((s) => `${s.name} ${s.points}`).join('  ·  ');
-      return `Balloon Pop · ${secs(m.timeLeft)} s${top ? `\n${top}` : ''}`;
+      return `Balloon Pop · ${secs(m.timeLeft)} s`;
     }
     case 'results': return `Results · back to the lobby in ${secs(m.timeLeft)}`;
   }

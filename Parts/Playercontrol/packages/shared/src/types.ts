@@ -23,9 +23,25 @@ export type BalloonState = { id: number; x: number; y: number; r: number; kind: 
 /** A prop in a world: characters walk around its round footprint. */
 export type PropState = { kind: 'bush'; x: number; y: number; r: number };
 export type RoundScore = { playerId: string; name: string; color: string; points: number };
+export type Reward = 'ice' | 'bat' | 'thief';
+export type Lock = { kind: 'ice' | 'bat'; until: number; direction: number };
+export type PowerEvent = {
+  id: number; at: number; kind: Reward | 'open' | 'break' | 'launch';
+  owner: string; target?: string; amount?: number; reward?: Reward; x: number; y: number;
+};
+/** World pixels, with timestamps in server milliseconds. Hidden rewards never enter snapshots. */
+export type PowerState = {
+  now: number;
+  chests: { id: number; x: number; y: number; opened?: number }[];
+  shots: { id: number; x: number; y: number; angle: number }[];
+  held: Record<string, Reward>;
+  locks: Record<string, Lock>;
+  events: PowerEvent[];
+};
 /** Totals across all rounds since the server started (leaderboard comes later). */
 export type TotalScore = { playerId: string; name: string; color: string; total: number; pops: number; gold: number; rounds: number; wins: number; best: number };
 export type MatchState = {
+  powers?: PowerState;
   phase: Phase;
   /** Seconds left in this phase; in the lobby the vote timer, null while nobody votes. */
   timeLeft: number | null;
@@ -53,7 +69,7 @@ export type HighscoreRow = { rank: number; name: string; points: number; playerI
 export type HighscoresMsg = { title: string; source: 'portal' | 'local'; rows: HighscoreRow[] };
 
 /** leaving = whole seconds until this player leaves (standing on the leave field), else null. */
-export type StatusMsg = { phase: Phase; timeLeft: number | null; world: string | null; points: number; total: number; rank: number | null; players: number; leaving: number | null };
+export type StatusMsg = { phase: Phase; timeLeft: number | null; world: string | null; points: number; total: number; rank: number | null; players: number; leaving: number | null; power?: string };
 
 export type ClientToServer = {
   join: (msg: JoinMsg) => void;

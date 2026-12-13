@@ -19,7 +19,7 @@ function statusLine(s: StatusMsg): string {
     case 'lobby': return `Lobby: stand on a portal to vote${s.timeLeft !== null ? ` · ${s.timeLeft} s` : ''}${total}`;
     case 'intro':
     case 'countdown': return `Get ready: ${s.world ?? ''} · Balloon Pop`;
-    case 'play': return `Pop balloons! ${s.timeLeft ?? ''} s · your points: ${s.points}`;
+    case 'play': return `${s.power ?? 'Pop balloons!'} · ${s.timeLeft ?? ''} s · ${s.points} pts`;
     case 'results': return `Round over · you scored ${s.points}${total}`;
   }
 }
