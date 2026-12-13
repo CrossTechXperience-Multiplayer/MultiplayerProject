@@ -23,6 +23,8 @@ async function enterGame(){
  }
  const target=new URL(controllerUrl,location.origin);
  for(const [key,value] of new URLSearchParams(location.search))target.searchParams.set(key,value);
+ const {gameToken}=await api('me'); // fresh: the guest may have just been created
+ if(gameToken)target.searchParams.set('portal',gameToken);
  location.assign(target.href);
 }
 const go=p=>location.hash=p;

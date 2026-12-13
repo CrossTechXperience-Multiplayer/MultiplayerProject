@@ -25,6 +25,8 @@ After validating a round, the game server POSTs JSON to /api/finish with Authori
 {"matchId":"round-42","playerId":"ID returned by /api/me","world":"balloons","room":"A7","points":2450,"placement":1,"started":1797051600000}
 ```
 
+When GAME_SECRET is set, GET /api/me also returns gameToken (base64url JSON {id,nickname,exp} plus a base64url HMAC-SHA256 signature with GAME_SECRET). Play appends it to CONTROLLER_URL as ?portal=, so a game server that knows GAME_SECRET can verify the player without the cookie. Parts/Playercontrol does this (see its docs/API.md, Leaderboard).
+
 Use one match ID per round and stable room/world values across players. started is an optional UTC epoch in milliseconds. Completion time is the first accepted result's server time. Identical retries succeed, conflicting scores return 409. After acceptance, navigate the corresponding phone to the portal URL with #results. The standalone results view displays the player's latest round.
 
 ## Ranking and ownership

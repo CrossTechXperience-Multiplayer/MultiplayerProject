@@ -5,6 +5,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {once} from 'node:events';
+import {createHmac} from 'node:crypto';
 test('guest claim, duplicate prevention, login claim, production isolation and persistence',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'lumora-test-'));let child,base,cookie='';
  async function start(prod=false){
@@ -14,7 +15,9 @@ test('guest claim, duplicate prevention, login claim, production isolation and p
  async function stop(){if(child&&child.exitCode===null){const exited=once(child,'exit');child.kill();await exited}child=null}
  async function call(path,body,extra={}){const r=await fetch(base+'/api/'+path,{method:body?'POST':'GET',headers:{cookie,'content-type':'application/json',...extra},body:body?JSON.stringify(body):undefined});if(r.headers.has('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0];return [r.status,await r.json()]}
  try{await start();assert.equal((await fetch(base)).status,200);
-  await call('guest',{nickname:'Tester'});const playerId=(await call('me'))[1].player.id;
+  await call('guest',{nickname:'Tester'});const me=(await call('me'))[1],playerId=me.player.id;
+  const [body,sig]=me.gameToken.split('.');assert.equal(sig,createHmac('sha256','test-only').update(body).digest('base64url'));
+  const claim=JSON.parse(Buffer.from(body,'base64url'));assert.equal(claim.id,playerId);assert.equal(claim.nickname,'Tester');assert.ok(claim.exp>Date.now());
   const result={playerId,matchId:'round',room:'test',world:'test',points:6000,placement:2};
   assert.equal((await call('finish',result))[0],401);
   for(let i=0;i<2;i++)assert.equal((await call('finish',result,{authorization:'Bearer test-only'}))[0],200);

@@ -1,6 +1,6 @@
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
-import {randomUUID,randomBytes,createHash,scryptSync,timingSafeEqual} from 'node:crypto';
+import {randomUUID,randomBytes,createHash,createHmac,scryptSync,timingSafeEqual} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 process.chdir(new URL('.',import.meta.url).pathname.replace(/^\/(\w:)/,'$1').split('/').map(decodeURIComponent).join('/'));
 const prod=process.env.NODE_ENV==='production', demo=!prod&&process.env.SIMULATOR==='1';
@@ -14,6 +14,8 @@ const query=async(sql,...args)=>mysql?(args.length?await db.execute(sql,args):aw
 if(!mysql) db.exec('PRAGMA foreign_keys=ON');
 for(const q of (await readFile('001-schema.sql','utf8')).split(';').filter(x=>x.trim())) await query(q);
 const digest=x=>createHash('sha256').update(x).digest('hex');
+// Game handoff token: the portal signs {id,nickname,exp} with GAME_SECRET; the game server verifies it and posts /api/finish for that id.
+const gameToken=(p,exp)=>{if(!process.env.GAME_SECRET)return null;const body=Buffer.from(JSON.stringify({id:p.id,nickname:p.nickname,exp})).toString('base64url');return body+'.'+createHmac('sha256',process.env.GAME_SECRET).update(body).digest('base64url')};
 function fail(message,status=400){throw Object.assign(Error(message),{status})}
 function name(v){if(typeof v!=='string'||!/^([\p{L}\p{N} _.-]){1,32}$/u.test(v.trim())||!v.trim()||/^(admin|moderator)$/i.test(v.trim()))fail('Choose a different explorer name (1–32 characters).');return v.trim()}
 function periodStart(period,now=Date.now()){
@@ -66,7 +68,7 @@ async function api(req,res,path,url,b){
   res.setHeader('Set-Cookie','lumora='+raw+'; HttpOnly; SameSite=Lax; Path=/; Max-Age='+Math.floor(age/1000)+(prod?'; Secure':''));
  }
  if(req.method==='GET'){
-  if(path==='me')return {player:me||null,controllerUrl:process.env.CONTROLLER_URL||null,previewRound:demo&&!process.env.CONTROLLER_URL};
+  if(path==='me')return {player:me||null,controllerUrl:process.env.CONTROLLER_URL||null,previewRound:demo&&!process.env.CONTROLLER_URL,gameToken:me?gameToken(me,guest?guest.expires:now+ttl):null};
   if(path==='leaderboard')return (await board(url.searchParams.get('period')||'weekly')).slice(0,10);
   if(path==='result'&&guest){
    if(!guest.result)return null;
