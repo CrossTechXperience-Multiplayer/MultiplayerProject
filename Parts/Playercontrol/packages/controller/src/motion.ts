@@ -14,7 +14,20 @@ export function requestMotionPermission(): Promise<boolean> {
   return DME.requestPermission().then((r) => r === 'granted', () => false);
 }
 
-/** Integrates the gyroscope (devicemotion rotationRate, deg/s) into rotation since the last take(). */
+/**
+ * Turn a rotation about the device's x/y axes into one about the screen's x/y axes. The camera image
+ * rotates with the page, so this keeps the learned gyro->aim mapping valid when the phone is turned.
+ * angleDeg = screen.orientation.angle (90 = phone turned counter-clockwise).
+ */
+export function toScreenAxes(rot: Vec2, angleDeg: number): Vec2 {
+  const a = (angleDeg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  return { x: c * rot.x - s * rot.y, y: s * rot.x + c * rot.y };
+}
+
+const screenAngle = (): number =>
+  globalThis.screen?.orientation?.angle ?? Number((globalThis as { orientation?: number }).orientation ?? 0);
+
+/** Integrates the gyroscope (devicemotion rotationRate, deg/s) into rotation (screen axes) since the last take(). */
 export class GyroIntegrator {
   private acc: Vec2 = { x: 0, y: 0 };
   private lastT: number | null = null;
@@ -30,8 +43,10 @@ export class GyroIntegrator {
     const t = e.timeStamp;
     if (this.lastT !== null) {
       const dt = Math.min(0.1, Math.max(0, (t - this.lastT) / 1000));
-      this.acc.x += (r.beta * dt * Math.PI) / 180; // about device x axis
-      this.acc.y += (r.gamma * dt * Math.PI) / 180; // about device y axis
+      const k = (dt * Math.PI) / 180;
+      const d = toScreenAxes({ x: r.beta * k, y: r.gamma * k }, screenAngle()); // device x/y axes -> screen axes
+      this.acc.x += d.x;
+      this.acc.y += d.y;
     }
     this.lastT = t;
     this.lastEventAt = performance.now();

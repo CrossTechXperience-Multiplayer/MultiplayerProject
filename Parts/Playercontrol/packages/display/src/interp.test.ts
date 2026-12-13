@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Interpolator } from './interp.ts';
 
-const st = (t: number, x: number) => ({ t, players: [{ id: 'a', name: 'A', color: '#fff', x, y: 0, vx: 0, vy: 0, conf: 1 }] });
+const match = { phase: 'lobby' as const, timeLeft: null, world: null, portals: [], balloons: [], props: [], scores: [], totals: [] };
+const st = (t: number, x: number) => ({ t, match, players: [{ id: 'a', name: 'A', color: '#fff', x, y: 0, vx: 0, vy: 0, conf: 1 }] });
 
 describe('Interpolator', () => {
   it('lerps between snapshots, delayed by delayMs', () => {

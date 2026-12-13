@@ -60,7 +60,7 @@ Cute chibi dreamy 3D character, big head, huge sleepy happy eyes, fluffy cloud-s
 Cute chibi cartoon 3D character, very big head, huge round eyes, oversized white gloves, big shoes, simple bold outfit with a lightning bolt badge, original design, saturated primary colours, classic Saturday-morning cartoon toy look, full body, standing in A-pose, arms slightly away from the body, front view, game-ready
 ```
 
-## Reel World: movie star
+## Real World: movie star
 ```
 Cute chibi movie star 3D character, big head, huge eyes, sunglasses pushed up on the head, sparkly gold jacket, small director's clapperboard clipped to the belt, original design, black red and gold colours, glamorous toy look, full body, standing in A-pose, arms slightly away from the body, front view, game-ready
 ```

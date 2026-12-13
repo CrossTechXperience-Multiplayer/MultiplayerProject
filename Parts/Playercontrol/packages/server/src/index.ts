@@ -23,7 +23,12 @@ io.on('connection', (socket) => {
   socket.on('join', (msg) => {
     const res = game.join(socket.id, msg ?? {}, Date.now());
     if ('reason' in res) socket.emit('joinError', res);
-    else { socket.emit('joined', res); console.log(`join ${res.name} (${res.id})`); }
+    else {
+      socket.emit('joined', res);
+      const status = game.statusFor(socket.id);
+      if (status) socket.emit('status', status);
+      console.log(`join ${res.name} (${res.id})`);
+    }
   });
   socket.on('aim', (msg) => { game.aim(socket.id, msg, Date.now()); });
   socket.on('joinDisplay', () => { void socket.join('display'); });
@@ -38,7 +43,16 @@ setInterval(() => {
   game.step((now - last) / 1000, Date.now());
   last = now;
   io.to('display').volatile.emit('state', game.snapshot(Date.now()));
+  for (const pop of game.takePops()) io.to('display').emit('pop', pop); // reliable: the effect must not be lost
 }, 1000 / env.tickHz);
+
+// Phone summaries (phase, timer, own points), twice a second.
+setInterval(() => {
+  for (const id of game.playerSockets()) {
+    const status = game.statusFor(id);
+    if (status) io.to(id).emit('status', status);
+  }
+}, 500);
 
 server.listen(env.port, () => {
   const proto = env.https === 'off' ? 'http' : 'https';

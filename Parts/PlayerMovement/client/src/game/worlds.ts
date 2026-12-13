@@ -14,7 +14,7 @@ export const WORLDS: WorldDef[] = [
   { id: 'heroes', name: 'Heroes', tagline: 'Capes sold separately.', color: 0xe63946 },
   { id: 'fantasy', name: 'Fantasy', tagline: 'Hoard responsibly.', color: 0xd8a84e },
   { id: 'cartoons', name: 'Cartoons', tagline: 'Saturday morning, any day.', color: 0xffd23f },
-  { id: 'reel', name: 'Reel World', tagline: 'Lights, camera, collect.', color: 0xf28c28 },
+  { id: 'real', name: 'Real World', tagline: 'Lights, camera, collect.', color: 0xf28c28 },
   { id: 'galactic', name: 'Galactic', tagline: 'Hyperspace not included.', color: 0x4cc9f0 },
   { id: 'gaming', name: 'Gaming', tagline: 'Save point reached.', color: 0x8ae234 },
 ];

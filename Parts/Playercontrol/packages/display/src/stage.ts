@@ -1,21 +1,28 @@
 import Phaser from 'phaser';
-import { WORLD_H, WORLD_W, type PlayerState } from '@playercontrol/shared';
+import { WORLD_H, WORLD_W, type MatchState, type PlayerState, type PopMsg } from '@playercontrol/shared';
 import { CharacterView } from './characters/CharacterView.ts';
 import { preloadSkins, skinFor } from './characters/skins.ts';
+import { GameView } from './gameView.ts';
+import { preloadWorlds } from './worldView.ts';
+
+/** What the stage reads each frame (from main.ts). */
+export type StageFeed = { players: () => PlayerState[]; match: () => MatchState | null; takePops: () => PopMsg[] };
 
 /**
- * The play area: floor + one walking character per player. Positions come from the server
+ * The play area: floor + one walking character per player, plus the match (GameView: portals, balloons, scores). Positions come from the server
  * (via `players()`, already interpolated); this scene only animates them. Markers, QR and info are HTML/2D overlays.
  */
 export class StageScene extends Phaser.Scene {
   private views = new Map<string, CharacterView>();
+  private matchView!: GameView;
 
-  constructor(private players: () => PlayerState[]) {
+  constructor(private feed: StageFeed) {
     super('stage');
   }
 
   preload(): void {
     preloadSkins(this);
+    preloadWorlds(this);
   }
 
   create(): void {
@@ -25,13 +32,16 @@ export class StageScene extends Phaser.Scene {
     g.lineStyle(1, 0xf2eee4, 0.05);
     for (let x = 0; x <= WORLD_W; x += 120) g.lineBetween(x, 0, x, WORLD_H);
     for (let y = 0; y <= WORLD_H; y += 90) g.lineBetween(0, y, WORLD_W, y);
+    this.matchView = new GameView(this);
   }
 
   update(_time: number, deltaMs: number): void {
     const dt = Math.min(deltaMs / 1000, 0.05);
     const now = this.time.now;
+    this.matchView.update(this.feed.match(), dt);
+    for (const pop of this.feed.takePops()) this.matchView.pop(pop);
     const seen = new Set<string>();
-    for (const p of this.players()) {
+    for (const p of this.feed.players()) {
       seen.add(p.id);
       let view = this.views.get(p.id);
       if (!view) {

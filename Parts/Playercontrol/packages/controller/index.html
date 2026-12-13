@@ -17,6 +17,7 @@
     <canvas id="overlay"></canvas>
     <div id="crosshair"></div>
     <div id="status"><span id="chip"></span><span id="who"></span><span id="conn"></span></div>
+    <div id="game"></div>
     <button id="debugToggle">Debug</button>
     <div id="debug" hidden>
       <pre id="stats"></pre>
@@ -25,6 +26,11 @@
       <label><input id="zoomRoi" type="checkbox" /> detection zoom</label>
       <label id="zoomCamRow"><input id="zoomCam" type="checkbox" /> camera zoom</label>
       <label id="exposureRow" hidden>exposure EV <input id="exposure" type="range" step="0.1" /> <span></span></label>
+    </div>
+    <div id="turn" hidden role="status">
+      <div class="phone"></div>
+      <p class="big">Turn your phone sideways</p>
+      <p>Hold it like a camera and point it at the big screen</p>
     </div>
   </main>
   <script type="module" src="/src/main.ts"></script>

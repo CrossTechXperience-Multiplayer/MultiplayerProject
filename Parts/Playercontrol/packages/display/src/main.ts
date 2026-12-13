@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import QRCode from 'qrcode';
 import { io, type Socket } from 'socket.io-client';
-import { WORLD_H, WORLD_W, type ClientConfig, type ClientToServer, type PlayerState, type ServerToClient } from '@playercontrol/shared';
+import { WORLD_H, WORLD_W, type ClientConfig, type ClientToServer, type MatchState, type PlayerState, type PopMsg, type ServerToClient } from '@playercontrol/shared';
 import { Interpolator } from './interp.ts';
 import { drawGrid, drawMarkers, drawTargets, mapRect, targetError } from './render.ts';
 import { StageScene } from './stage.ts';
@@ -21,7 +21,10 @@ const interp = new Interpolator(cfg.interpDelayMs);
 const socket: Socket<ServerToClient, ClientToServer> = io();
 let states = 0, stateRate = 0;
 socket.on('connect', () => socket.emit('joinDisplay'));
-socket.on('state', (msg) => { interp.push(msg, Date.now()); states++; });
+let match: MatchState | null = null; // newest, not interpolated (timers and lists only)
+const pops: PopMsg[] = [];
+socket.on('state', (msg) => { interp.push(msg, Date.now()); match = msg.match; states++; });
+socket.on('pop', (msg) => pops.push(msg));
 setInterval(() => { stateRate = states; states = 0; }, 1000);
 
 /** Interpolated server state, sampled once per animation frame and shared by the stage and the overlay. */
@@ -36,7 +39,7 @@ new Phaser.Game({
   height: WORLD_H,
   banner: false,
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [new StageScene(() => players)],
+  scene: [new StageScene({ players: () => players, match: () => match, takePops: () => pops.splice(0) })],
 });
 
 /** Overlay canvas: markers (always on top, crisp at device resolution), grid, targets. Keys: f fullscreen, q QR, g grid, t accuracy targets, d debug info. */
@@ -60,7 +63,7 @@ function frame(): void {
   players = interp.sample(Date.now());
   drawMarkers(ctx, r); // on top, so characters never cover a marker
 
-  qr.hidden = !show.qr;
+  qr.hidden = !show.qr || (match !== null && match.phase !== 'lobby'); // QR only in the lobby
   const lines = [`${players.length} player${players.length === 1 ? '' : 's'}`];
   if (show.targets) lines.push(...players.map((p) => `${p.name}: error ${(targetError(p) * 100).toFixed(1)}% of height`));
   if (show.debug) lines.push(`state ${stateRate}/s  interp ${cfg.interpDelayMs} ms  ${socket.connected ? 'connected' : 'offline'}`, 'keys: f q g t d');
