@@ -32,6 +32,8 @@ export class GyroIntegrator {
   private acc: Vec2 = { x: 0, y: 0 };
   private lastT: number | null = null;
   private lastEventAt = -Infinity;
+  /** Called with every sample: event time (ms, performance.now clock) and its rotation (screen axes). For gyro-first aim. */
+  onSample: ((t: number, rot: Vec2) => void) | null = null;
 
   start(): void { addEventListener('devicemotion', this.onMotion); }
 
@@ -47,6 +49,7 @@ export class GyroIntegrator {
       const d = toScreenAxes({ x: r.beta * k, y: r.gamma * k }, screenAngle()); // device x/y axes -> screen axes
       this.acc.x += d.x;
       this.acc.y += d.y;
+      this.onSample?.(t, d);
     }
     this.lastT = t;
     this.lastEventAt = performance.now();

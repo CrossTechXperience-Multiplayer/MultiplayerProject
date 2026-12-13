@@ -103,7 +103,8 @@ export type ClientConfig = {
    */
   zoom: { roi: boolean; camera: boolean; target: number; max: number; roiMargin: number };
   /** Gyro bridging: keep the aim moving from the gyroscope for at most maxMs after markers are lost. 0 = off. */
-  gyro: { maxMs: number };
+  /** first = gyro-first aim (gyro moves the aim at once, camera corrects); latencyMs = starting camera delay (re-learned while playing). */
+  gyro: { maxMs: number; first: boolean; latencyMs: number };
   /** URL for the QR code; empty = display's own origin. */
   publicUrl: string;
   /** Leaderboard page (Parts/PlayerPortal) for the phone's link; empty = no link. */

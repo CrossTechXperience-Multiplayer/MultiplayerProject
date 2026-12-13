@@ -86,7 +86,9 @@ const CROSSHAIR = { none: '#f33', all: '#3f3', some: '#fd3', gyro: '#39f' };
 
 function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
   const socket: Socket<ServerToClient, ClientToServer> = io({ transports: ['websocket'] }); // no long-polling: faster start, no getting stuck on weak Wi-Fi
-  const tracker = new AimTracker(cfg.processWidth, cfg.filter, cfg.gyro.maxMs, cfg.zoom.roiMargin);
+  const tracker = new AimTracker(cfg.processWidth, cfg.filter, cfg.gyro, cfg.zoom.roiMargin);
+  // gyro-first: every gyro sample moves the aim at once (~5 ms old) instead of waiting for a camera frame
+  gyro.onSample = (t, rot) => { tracker.gyroSample(t, rot); if (tracker.gyroFirstOn) useAim(performance.now()); };
   tracker.roi.enabled = cfg.zoom.roi;
   const zr = camera.zoomRange;
   let camZoomOn = cfg.zoom.camera && !!zr;
@@ -144,7 +146,13 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
     }
     stats.frames++;
     if (last) stats.detectMs = stats.detectMs * 0.9 + last.detectMs * 0.1;
-    const aim = last?.aim;
+    useAim(now);
+    if (!$('debug').hidden) drawOverlay(overlay, last);
+  });
+
+  /** Crosshair, lost hint and sending, for the aim now (called per camera frame and per gyro sample). */
+  function useAim(now: number): void {
+    const aim = tracker.current(now);
     const change = tracking.update(!!aim, now);
     if (change) showLost(change === 'lost');
     if (change === 'lost') buzz('lost');
@@ -158,8 +166,7 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
       socket.volatile.emit('aim', { x: aim.x, y: aim.y, conf: aim.conf, t: Date.now() });
       stats.sent++;
     }
-    if (!$('debug').hidden) drawOverlay(overlay, last);
-  });
+  }
 
   setInterval(() => {
     stats.fps = stats.frames; stats.sendRate = stats.sent; stats.skipRate = stats.skipped; stats.frames = stats.sent = stats.skipped = 0;
@@ -170,11 +177,13 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
 
   function renderStats(): void {
     if ($('debug').hidden) return;
-    const a = last?.aim;
-    const m = tracker.fusion.model;
+    const a = tracker.current(performance.now());
+    const gf = tracker.gyroFirst;
+    const m = tracker.gyroFirstOn ? gf.model : tracker.fusion.model;
     $('stats').textContent = [
       camera.describe(),
       `gyro ${gyro.available ? 'on' : 'off'}  model ${m.ready ? 'ready' : 'learning'} (${m.samples})  src ${a?.source ?? '-'}`,
+      tracker.gyroFirstOn ? `gyro first: ${gf.fused ? 'active' : 'camera only (learning / no gyro)'}  camera delay ${gf.latencyMs.toFixed(0)} ms${gf.opts.autoLatency ? ' (auto)' : ''}` : 'gyro first: off',
       last ? `region ${last.detection.mode} ${last.detection.region.w.toFixed(0)}x${last.detection.region.h.toFixed(0)} @${last.detection.scale.toFixed(2)}  marker ${last.markerPx.toFixed(0)}px  screen ${last.screen ? `${(last.screen.fraction * 100).toFixed(0)}%` : '-'}` : 'region -',
       `fps ${stats.fps}  detect ${stats.detectMs.toFixed(1)} ms`,
       `markers [${last?.markers.map((m) => m.id).join(', ') ?? ''}]  conf ${a ? a.conf.toFixed(2) : '-'}`,
@@ -206,6 +215,19 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
   }
   // Zoom switches (debug panel), for comparing with/without.
   const roiBox = $<HTMLInputElement>('zoomRoi'), camBox = $<HTMLInputElement>('zoomCam');
+  // Gyro first: on/off and camera delay (auto = keeps re-learning it while playing; moving the slider turns auto off).
+  const gfBox = $<HTMLInputElement>('gyroFirst'), lat = $<HTMLInputElement>('camLatency'), autoBox = $<HTMLInputElement>('autoLatency');
+  const latOut = lat.nextElementSibling as HTMLElement;
+  gfBox.checked = tracker.gyroFirstOn;
+  gfBox.addEventListener('change', () => { tracker.gyroFirstOn = gfBox.checked; });
+  const showLatency = () => { lat.value = String(Math.round(tracker.gyroFirst.latencyMs)); latOut.textContent = `${lat.value} ms`; };
+  showLatency();
+  setInterval(() => { if (!$('debug').hidden && autoBox.checked) showLatency(); }, 500);
+  lat.addEventListener('input', () => {
+    tracker.gyroFirst.latencyMs = Number(lat.value); latOut.textContent = `${lat.value} ms`;
+    autoBox.checked = tracker.gyroFirst.opts.autoLatency = false;
+  });
+  autoBox.addEventListener('change', () => { tracker.gyroFirst.opts.autoLatency = autoBox.checked; });
   const hapticsBox = $<HTMLInputElement>('haptics');
   hapticsBox.addEventListener('change', () => { setHaptics(hapticsBox.checked); });
   roiBox.checked = tracker.roi.enabled;

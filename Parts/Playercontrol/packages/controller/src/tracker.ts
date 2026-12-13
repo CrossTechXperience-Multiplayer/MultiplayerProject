@@ -1,5 +1,5 @@
 import {
-  AimFusion, computeAim, OneEuro2D, projectScreen, RoiDetector, screenFraction,
+  AimFusion, GYRO_FIRST, GyroFirstAim, computeAim, OneEuro2D, projectScreen, RoiDetector, screenFraction,
   type DetectedMarker, type FusedAim, type OneEuroParams, type Rect, type RoiDetection, type Vec2,
 } from '@playercontrol/shared';
 
@@ -35,12 +35,33 @@ export class AimTracker {
   private filter: OneEuro2D;
   private lastSeen = 0;
   readonly fusion: AimFusion;
+  /** Gyro-first aim (the gyro moves the aim at once, the camera corrects); used while `gyroFirstOn`. */
+  readonly gyroFirst: GyroFirstAim;
+  gyroFirstOn: boolean;
   readonly roi: RoiDetector;
+  private lastAim: FusedAim | null = null;
 
-  constructor(processWidth: number, filter: OneEuroParams, gyroMaxMs: number, roiMargin: number) {
+  constructor(processWidth: number, filter: OneEuroParams, gyro: { maxMs: number; first: boolean; latencyMs: number }, roiMargin: number) {
     this.filter = new OneEuro2D(filter);
-    this.fusion = new AimFusion(gyroMaxMs);
+    this.fusion = new AimFusion(gyro.maxMs);
+    this.gyroFirst = new GyroFirstAim({ ...GYRO_FIRST, latencyMs: gyro.latencyMs, maxMs: gyro.maxMs });
+    this.gyroFirstOn = gyro.first;
     this.roi = new RoiDetector(processWidth, roiMargin);
+  }
+
+  /** Every gyro sample (time in ms on the performance.now clock, rotation in screen axes). */
+  gyroSample(t: number, rot: Vec2): void { this.gyroFirst.gyro(t, rot); }
+
+  /**
+   * The aim to use now. Gyro-first: fresh at every gyro sample (no smoothing filter needed; camera corrections
+   * blend in). Otherwise, or while it falls back to plain camera aim, the filtered aim of the last frame.
+   */
+  current(nowMs: number): FusedAim | null {
+    if (this.gyroFirstOn) {
+      const a = this.gyroFirst.aim(nowMs);
+      if (a && this.gyroFirst.fused) return a;
+    }
+    return this.lastAim;
   }
 
   setFilter(params: OneEuroParams): void { this.filter.setParams(params); }
@@ -60,6 +81,7 @@ export class AimTracker {
     const cameraAim = computeAim(detection.markers, W, H);
     this.roi.update(cameraAim?.homography ?? null, W, H);
     const raw = this.fusion.step(nowMs, cameraAim, rot);
+    this.gyroFirst.camera(nowMs, cameraAim, rot !== null);
     const detectMs = performance.now() - t0;
 
     const rect = cameraAim?.homography ? projectScreen(cameraAim.homography, W, H) : null;
@@ -68,10 +90,11 @@ export class AimTracker {
       ? (detection.markers.reduce((s, m) => s + side(m), 0) / detection.markers.length) * detection.scale : 0;
     const base = { markers: detection.markers, width: W, height: H, detection, screen, markerPx, detectMs };
 
-    if (!raw) return { ...base, aim: null };
+    if (!raw) { this.lastAim = null; return { ...base, aim: this.current(nowMs) }; }
     if (nowMs - this.lastSeen > LOST_RESET_MS) this.filter.reset();
     this.lastSeen = nowMs;
     const p = this.filter.filter(raw, nowMs / 1000);
-    return { ...base, aim: { ...raw, x: p.x, y: p.y } };
+    this.lastAim = { ...raw, x: p.x, y: p.y };
+    return { ...base, aim: this.current(nowMs) };
   }
 }

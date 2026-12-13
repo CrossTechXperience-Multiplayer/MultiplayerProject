@@ -23,7 +23,7 @@ Display: joins room "display", Phaser renders animated characters from the inter
 ```
 - Markers: OpenCV DICT_4X4 codes 0-3 (custom js-aruco2 dictionary `DICT_4X4_0_3`, chosen for motion-blur tolerance).
 - Zoom: detection zoom (analyse only the area around the screen at full res) + automatic camera zoom (`AutoZoom`, Android).
-- Gyro bridging: phone learns rotation -> aim mapping while markers are visible; continues from the gyro for up to `GYRO_MAX_MS` when they are lost.
+- Gyro first (`GYRO_FIRST`): the gyro moves the aim at every sample; camera frames (treated as `CAMERA_LATENCY_MS` old, re-learned while playing) correct drift and keep teaching the rotation -> aim mapping. Continues from the gyro for up to `GYRO_MAX_MS` when markers are lost. Off = old camera aim with gyro bridging.
 - Players type their name on the phone; server assigns a distinct colour (up to 20 players).
 - Map space is normalized 0..1 on both axes. Marker corner positions live in `config/markers.ts`.
 - `conf` from number of visible markers (1 low .. 4 high). No markers -> send nothing.

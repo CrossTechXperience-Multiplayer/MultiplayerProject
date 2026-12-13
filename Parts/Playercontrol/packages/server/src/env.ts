@@ -52,7 +52,7 @@ export const env = {
       roi: bool('ZOOM_ROI', true), camera: bool('ZOOM_CAMERA', true),
       target: num('ZOOM_TARGET', 0.4), max: num('ZOOM_MAX', 3), roiMargin: num('ROI_MARGIN', 0.25),
     },
-    gyro: { maxMs: num('GYRO_MAX_MS', 1000) },
+    gyro: { maxMs: num('GYRO_MAX_MS', 1000), first: bool('GYRO_FIRST', true), latencyMs: num('CAMERA_LATENCY_MS', 70) },
     publicUrl: process.env.PUBLIC_URL || '',
     leaderboardUrl: process.env.LEADERBOARD_PUBLIC_URL || '',
   } satisfies ClientConfig,
