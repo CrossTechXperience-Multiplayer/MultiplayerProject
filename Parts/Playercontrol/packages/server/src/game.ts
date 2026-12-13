@@ -173,9 +173,11 @@ export class Game {
     return this.leftSockets.splice(0);
   }
 
-  /** Hazard effects since the last call (for the display). */
+  /** Hazard effects since the last call (for the display). A player hit by a fire rune also gets a `stun` buzz. */
   takeFx(): FxMsg[] {
-    return this.match.takeFx();
+    const fx = this.match.takeFx();
+    for (const f of fx) if (f.kind === 'hit') this.feel(f.playerId, 'stun');
+    return fx;
   }
 
   /** Pops since the last call (for the display's effect). */

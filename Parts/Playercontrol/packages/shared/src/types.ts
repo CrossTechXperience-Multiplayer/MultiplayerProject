@@ -74,7 +74,7 @@ export type HighscoreRow = { rank: number; name: string; points: number; playerI
 export type HighscoresMsg = { title: string; source: 'portal' | 'local'; rows: HighscoreRow[] };
 
 /** leaving = whole seconds until this player leaves (standing on the leave field), else null. */
-/** What a phone should feel (vibration). `stun` is reserved for the fire runes. */
+/** What a phone should feel (vibration). `stun` = hit by a fire rune. */
 export type FeelKind = 'pop' | 'gold' | 'crown' | 'uncrown' | 'stun';
 export type FeelMsg = { kind: FeelKind };
 

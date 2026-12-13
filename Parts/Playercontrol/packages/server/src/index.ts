@@ -67,6 +67,7 @@ setInterval(() => {
   last = now;
   io.to('display').volatile.emit('state', game.snapshot(Date.now()));
   for (const pop of game.takePops()) io.to('display').emit('pop', pop); // reliable: the effect must not be lost
+  for (const fx of game.takeFx()) io.to('display').emit('fx', fx); // before the feels: a hit queues a stun buzz
   for (const f of game.takeFeels()) io.to(f.socketId).emit('feel', { kind: f.kind });
   for (const id of game.takeLeft()) { // left via the leave field: say goodbye, then drop the socket (no auto-reconnect)
     const s = io.sockets.sockets.get(id);
@@ -74,7 +75,6 @@ setInterval(() => {
     s?.disconnect(true);
     console.log(`left ${id}`);
   }
-  for (const fx of game.takeFx()) io.to('display').emit('fx', fx);
 }, 1000 / env.tickHz);
 
 // Lobby highscore board: re-read the portal now and then, push to the display only when it changed.

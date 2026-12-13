@@ -186,4 +186,12 @@ describe('feel (phone vibration)', () => {
     g.crownFeels(new Set([a.id]));
     expect(g.takeFeels()).toEqual([{ socketId: 'sb', kind: 'crown' }, { socketId: 'sa', kind: 'uncrown' }]);
   });
+
+  it('buzzes stun on the phone of a player hit by a fire rune', () => {
+    const g = new Game(opts);
+    const a = g.join('sa', { name: 'A' }, 0) as JoinedMsg;
+    (g.match as unknown as { takeFx: () => unknown[] }).takeFx = () => [{ kind: 'hit', playerId: a.id, lost: 2, x: 0, y: 0 }, { kind: 'ignite', x: 0, y: 0 }];
+    expect(g.takeFx()).toHaveLength(2);
+    expect(g.takeFeels()).toEqual([{ socketId: 'sa', kind: 'stun' }]);
+  });
 });
