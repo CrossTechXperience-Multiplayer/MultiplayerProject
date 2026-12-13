@@ -64,7 +64,19 @@ describe('Mystery chests',()=>{
     tick(7009);expect(powers.status(target.id)).toBe('Protected');
     tick(7010);expect(powers.status(target.id)).toBeUndefined();
   });
-  it.each([2,4,6,8,12])('bounds uncollected chests for %i players throughout a round',count=>{
+  it('lets a solo player collect and keeps the reward until an opponent joins',()=>{
+    const {powers,players,open,tick,round}=setup();
+    players.length=1;
+    open(3000,.15);
+    expect(powers.status('A')).toBe('Frost Trap');
+    expect(powers.state().shots).toHaveLength(0);
+    expect(round.scores.size).toBe(0);
+    players.push({id:'B',name:'B',pos:{x:950,y:690}});
+    tick(4000);
+    expect(powers.state().shots).toHaveLength(1);
+    expect(powers.status('A')).toBeUndefined();
+  });
+  it.each([1,2,4,6,8,12])('bounds uncollected chests for %i players throughout a round',count=>{
     const {powers,players,tick,props}=setup();
     players.length=0;
     for(let i=0;i<count;i++) players.push({id:String(i),name:String(i),pos:{x:400+i*85,y:760}});

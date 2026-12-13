@@ -137,7 +137,9 @@ export class Match {
     const rank = s.totals.findIndex((t) => t.playerId === playerId);
     return {
       phase: s.phase,
-      power: this.powers?.status(playerId),
+      power: this.powers?.status(playerId) && s.powers?.held[playerId] && players === 1
+        ? this.powers.status(playerId) + ' · waiting for an opponent'
+        : this.powers?.status(playerId),
       timeLeft: s.timeLeft === null ? null : Math.ceil(s.timeLeft),
       world: s.world?.name ?? null,
       points: this.round?.scores.get(playerId) ?? 0,

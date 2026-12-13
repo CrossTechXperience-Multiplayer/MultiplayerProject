@@ -52,10 +52,17 @@ export class PowerView {
       const age = c.opened === undefined ? -1 : now-c.opened;
       const key = age<0 ? 'closed' : 'bat';
       const frame = age<0 ? 0 : Math.min(2,Math.floor(age*3/500));
-      const size = age<0 ? 124+4*Math.sin(now/220) : 126+age*.07;
+      const size = age<0 ? 145+5*Math.sin(now/220) : 145+age*.05;
       const sprite = image('c'+c.id,key,frame,c.x,c.y-33);
       sprite.setDisplaySize(size,size).setDepth(age<0?c.y+1:9200);
-      if (age<0) g.lineStyle(3,0xffdb72,.85).strokeEllipse(c.x,c.y,94,34);
+      if (age<0) {
+        const pulse = (now%1000)/1000;
+        g.lineStyle(4,0xffdb72,.95).strokeEllipse(c.x,c.y,110,38);
+        g.lineStyle(5,0xffed92,1-pulse).strokeEllipse(c.x,c.y,110+70*pulse,38+25*pulse);
+        const y=c.y-110+5*Math.sin(now/170);
+        g.fillStyle(0x462e21).fillTriangle(c.x-18,y,c.x+18,y,c.x,y+20);
+        g.fillStyle(0xffdf72).fillTriangle(c.x-12,y+2,c.x+12,y+2,c.x,y+15);
+      }
     }
     for (const s of state.shots) {
       image('s'+s.id,'bolt',Math.floor(now/60)%9,s.x,s.y-66).setRotation(s.angle).setScale(.86).setDepth(9500);

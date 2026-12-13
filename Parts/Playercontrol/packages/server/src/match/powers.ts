@@ -150,7 +150,7 @@ export class Powers {
         this.shots.push({ ...player.pos, id:++this.serial, owner:id, target:target.id, angle, last:now });
       }
     }
-    if (players.length>=2 && now>=this.next && now-this.start<(BALLOON.roundSeconds-3)*1000) {
+    if (players.length>0 && now>=this.next && now-this.start<(BALLOON.roundSeconds-3)*1000) {
       this.spawn(players,round,props);
       this.next = now+interval(players.length,this.rnd());
     }
