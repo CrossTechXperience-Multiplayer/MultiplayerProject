@@ -33,6 +33,8 @@ export const env = {
     /** Lobby highscore board: portal period (weekly | monthly | all-time) and how often it is re-read. */
     period: parsePeriod(process.env.HIGHSCORE_PERIOD),
     refreshMs: num('HIGHSCORE_REFRESH_MS', 15000),
+    /** Local board (no portal) is saved here; empty = memory only. */
+    file: process.env.HIGHSCORE_FILE ?? './data/highscores.json',
   },
   client: {
     aimHz: num('AIM_HZ', 30),

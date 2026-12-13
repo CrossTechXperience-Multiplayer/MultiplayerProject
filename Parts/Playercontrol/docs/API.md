@@ -93,7 +93,7 @@ Players who joined without the portal play normally and stay off the leaderboard
 
 ## Highscore board (`packages/server/src/highscores.ts`)
 
-The lobby board. With `LEADERBOARD_URL` set it shows the portal's `GET /api/leaderboard?period=<HIGHSCORE_PERIOD>` (best single round per registered player, top 10), re-read every `HIGHSCORE_REFRESH_MS` (15 s) and right after a round's results were sent. Without a portal, or while it can't be reached, it shows this server's own best round per player name since it started (`title` "Today", in memory, 0-point rounds left out; keyed by name, case-insensitive, so a phone that reloads and gets a new id keeps one row), so QR players appear too. One log line when it switches between the two.
+The lobby board. With `LEADERBOARD_URL` set it shows the portal's `GET /api/leaderboard?period=<HIGHSCORE_PERIOD>` (best single round per registered player, top 10), re-read every `HIGHSCORE_REFRESH_MS` (15 s) and right after a round's results were sent. Without a portal, or while it can't be reached, it shows this server's own best round per player name (`title` "Best scores", 0-point rounds left out; saved to `HIGHSCORE_FILE`, default `/app/data/highscores.json` in the Docker volume `data`, after every round that changes it, and read back on start, so restarts and rebuilds keep it; delete the file to reset; a missing or broken file = start empty; keyed by name, case-insensitive, so a phone that reloads and gets a new id keeps one row), so QR players appear too. One log line when it switches between the two.
 
 | Export | Does |
 |---|---|
