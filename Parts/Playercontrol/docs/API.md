@@ -58,7 +58,7 @@ Types live in `packages/shared/src/types.ts`.
 | `sanitizeName(raw)` | Strip control chars, trim, max 16, default `Player`. |
 | `GameOptions.verifyPortal(token, now)`, `GameOptions.onRound(result, portalIds)` | Optional hooks (set in `index.ts` from `leaderboard.ts`): the first turns a `join.portal` token into a portal player id (kept on the player, also on rejoin); the second runs after every round with game id → portal id for the players who have one. |
 
-**Leave field** (`LEAVE`, `onLeaveField(feet)` in `shared/src/leave.ts`): a red field on the lobby floor at the left edge, between the two left markers (x 50, y 470, 280 x 280 world px; clear of the markers, spawn and portal, tested). Lobby only: a connected player whose feet stay on it for `LEAVE.seconds` (3) is removed like a player whose grace period ran out (colour freed, scores forgotten). Stepping off resets the timer. `Game.takeLeft()` = socket ids to send `left` to, then disconnect (`index.ts`).
+**Leave field** (`LEAVE`, `onLeaveField(feet)` in `shared/src/leave.ts`): a red field on the lobby floor at the left edge, centred between the two left markers (x 42, y 442, 196 x 196 world px: the biggest square that fits in the walkable area there; clear of the markers, spawn and portal, tested). Lobby only: a connected player whose feet stay on it for `LEAVE.seconds` (3) is removed like a player whose grace period ran out (colour freed, scores forgotten). Stepping off resets the timer. `Game.takeLeft()` = socket ids to send `left` to, then disconnect (`index.ts`).
 
 ## Game rules (`packages/server/src/match/`, pure, tested; from `Parts/PlayerMovement`)
 

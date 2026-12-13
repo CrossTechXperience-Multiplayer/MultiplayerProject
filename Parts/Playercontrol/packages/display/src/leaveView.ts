@@ -21,14 +21,14 @@ export class LeaveView {
     // hazard stripes along the edges
     g.lineStyle(3, RED, 0.5);
     for (let x = 24; x < w - 10; x += 26) { g.lineBetween(x, 6, x - 12, 18); g.lineBetween(x, h - 18, x - 12, h - 6); }
-    // exit door with an arrow walking out of it
-    const dx = 30, dy = h / 2 - 34; // door + arrow on the left, word on the right
+    // stacked and centred: exit door with an arrow walking out of it, then the word, then the hint
+    const dx = w / 2 - 46, dy = 26;
     g.lineStyle(5, 0xffffff, 0.95).strokeRect(dx, dy, 36, 56);
     g.fillStyle(0xffffff, 0.95).fillCircle(dx + 28, dy + 30, 3.5);
-    g.lineStyle(6, 0xffffff, 0.95).lineBetween(dx + 46, dy + 28, dx + 80, dy + 28);
+    g.lineStyle(6, 0xffffff, 0.95).lineBetween(dx + 46, dy + 28, dx + 78, dy + 28);
     g.fillTriangle(dx + 92, dy + 28, dx + 76, dy + 16, dx + 76, dy + 40);
-    const label = scene.add.text(dx + 102 + (w - dx - 102) / 2, h / 2 - 6, 'LEAVE', { fontFamily: FONT, fontSize: '40px', fontStyle: 'bold', color: '#ffffff', stroke: '#5a0f14', strokeThickness: 6 }).setOrigin(0.5);
-    const hint = scene.add.text(w / 2, h - 34, `stand here ${LEAVE.seconds} s`, { fontFamily: FONT, fontSize: '20px', color: '#ffe3e3' }).setOrigin(0.5).setAlpha(0.85);
+    const label = scene.add.text(w / 2, dy + 98, 'LEAVE', { fontFamily: FONT, fontSize: '38px', fontStyle: 'bold', color: '#ffffff', stroke: '#5a0f14', strokeThickness: 6 }).setOrigin(0.5);
+    const hint = scene.add.text(w / 2, h - 30, `stand here ${LEAVE.seconds} s`, { fontFamily: FONT, fontSize: '19px', color: '#ffe3e3' }).setOrigin(0.5).setAlpha(0.85);
     this.root = scene.add.container(LEAVE.x, LEAVE.y, [g, label, hint]).setDepth(-0.3).setVisible(false);
     this.rings = scene.add.graphics().setDepth(-0.2);
   }
