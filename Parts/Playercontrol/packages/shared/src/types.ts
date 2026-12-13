@@ -1,6 +1,10 @@
 /** Socket.IO message contracts shared by server, phone and display. See docs/API.md. */
 
-export type JoinMsg = { name: string; /** Previous player id, to reclaim the player after a reconnect. */ rejoinId?: string };
+export type JoinMsg = {
+  name: string;
+  /** Previous player id, to reclaim the player after a reconnect. */ rejoinId?: string;
+  /** Signed token from Parts/PlayerPortal (`?portal=` on the phone URL): puts this player's rounds on the leaderboard. */ portal?: string;
+};
 export type JoinedMsg = { id: string; color: string; name: string };
 export type JoinErrorMsg = { reason: string };
 /** Aim point in map space. conf 0..1 (visible markers / 4). t = phone time in ms. */
@@ -77,4 +81,6 @@ export type ClientConfig = {
   gyro: { maxMs: number };
   /** URL for the QR code; empty = display's own origin. */
   publicUrl: string;
+  /** Leaderboard page (Parts/PlayerPortal) for the phone's link; empty = no link. */
+  leaderboardUrl: string;
 };

@@ -32,7 +32,7 @@ Types live in `packages/shared/src/types.ts`.
 
 | Direction | Event | Payload | Notes |
 |---|---|---|---|
-| phone → server | `join` | `{ name, rejoinId? }` | `rejoinId` = previous `joined.id`. Reclaims the player within `RECONNECT_GRACE_MS`. Sent again on every reconnect. |
+| phone → server | `join` | `{ name, rejoinId?, portal? }` | `rejoinId` = previous `joined.id`. Reclaims the player within `RECONNECT_GRACE_MS`. Sent again on every reconnect. `portal` = the `?portal=` token the player portal put on the phone URL (see Leaderboard); a valid one puts this player's rounds on the leaderboard, an invalid one is ignored. |
 | server → phone | `joined` | `{ id, color, name }` | Name is sanitized (max 16 chars) and made unique (`Bob 2`). |
 | server → phone | `joinError` | `{ reason }` | E.g. game full (`MAX_PLAYERS`). |
 | phone → server | `aim` | `{ x, y, conf, t }` | Map space 0..1. `conf` = visible markers / 4, or `GYRO_CONF` (0.1) while gyro bridging. `t` = phone ms. Volatile, at most `AIM_HZ`/s, only while camera or gyro gives an aim. Server ignores invalid values and clamps to 0..1. |
@@ -54,17 +54,34 @@ Types live in `packages/shared/src/types.ts`.
 | `takePops()` | Pops since the last call (as `PopMsg`), sent to the display each tick. |
 | `statusFor(socketId)`, `playerSockets()` | Phone summary for a socket; sockets of connected players. |
 | `sanitizeName(raw)` | Strip control chars, trim, max 16, default `Player`. |
+| `GameOptions.verifyPortal(token, now)`, `GameOptions.onRound(result, portalIds)` | Optional hooks (set in `index.ts` from `leaderboard.ts`): the first turns a `join.portal` token into a portal player id (kept on the player, also on rejoin); the second runs after every round with game id → portal id for the players who have one. |
 
 ## Game rules (`packages/server/src/match/`, pure, tested; from `Parts/PlayerMovement`)
 
 | Export | Does |
 |---|---|
-| `Match(rnd?)` (`match.ts`) | Phase machine, run inside `Game.step`: `step(dt, now, players) → PopEvent[]`, `state() → MatchState`, `status(playerId, playerCount) → StatusMsg`, `removePlayer(id)`, `scoreboard`. Lobby until a portal opens, then `intro` (`MATCH.introS` 1.2 s), `countdown` (3 s), `play` (`BALLOON.roundSeconds` 45 s), `results` (8 s), back to a lobby with 4 new portals. Characters are regrouped at `MATCH.spawn` (below the portals, above the QR code) when the lobby and the intro start. Only connected players vote and pop. |
+| `Match(rnd?)` (`match.ts`) | Phase machine, run inside `Game.step`: `step(dt, now, players) → PopEvent[]`, `state() → MatchState`, `status(playerId, playerCount) → StatusMsg`, `removePlayer(id)`, `scoreboard`, `onRoundEnd(result)` (optional callback after each round, after the scoreboard). Lobby until a portal opens, then `intro` (`MATCH.introS` 1.2 s), `countdown` (3 s), `play` (`BALLOON.roundSeconds` 45 s), `results` (8 s), back to a lobby with 4 new portals. Characters are regrouped at `MATCH.spawn` (below the portals, above the QR code) when the lobby and the intro start. Only connected players vote and pop. |
 | `VoteRound(rnd?, playable?)`, `VOTE`, `PAD` (`lobby.ts`) | Up to 4 random portals from the worlds in `playable` (default `PLAYABLE`: worlds with art, now only Dreams), centred on a row (pad centres y 560, 400 apart). Feet within `padR` (110, on the floor) = a vote. `update(dt, feet) → WorldInfo \| null`: the 20 s timer runs only while someone votes, drops to 3 s when everyone is on the same portal; most votes wins, ties random. |
 | `BalloonRound(area, rnd?)`, `BALLOON` (`balloons.ts`) | `start(now, players)`, `update(now, players) → PopEvent[]`, `ranking()`, `balloons`, `pops`, `scores`. Round balloons (`radius` 34, no rope) float at body height and pop as soon as a character's body touches one: `touches(feet, centre, margin)` = circle vs body box (`body`: 56 wide, 120 tall above the feet), so nobody can stand behind or in front of a balloon. `target(n)` = 4..12 balloons up at once, one spawn per 550 ms, 10% gold (3 points, else 1). Each balloon spawns `hover` (62) above a spot where a character can stand (inside `WALK_BOUNDS`, outside the marker keep-out zones), so every balloon is reachable; apart from other balloons and players. |
 | `LAYOUTS`, `PLAYABLE`, `Prop` (`layouts.ts`) | Per world: `props` = round obstacles (`{ kind: 'bush', x, y, r }`, world units). Dreams: 7 cherry blossom bushes (r 70). Only worlds in `LAYOUTS` are offered in the lobby. Adding a world = an entry here + its images in `packages/display/public/worlds/<id>/` + an entry in the display's `worldView.ts`. During a round `Match.props()` returns them; `Game` sets them as every character's `obstacles`, and balloons keep `BALLOON.propGap` (70) from them. |
-| `Scoreboard` (`scoreboard.ts`) | `recordRound(result, colors)`, `ranking()` (total, then wins, then pops), `remove(id)`, `history` (every round with every pop). In memory only: the leaderboard comes later. |
+| `Scoreboard` (`scoreboard.ts`) | `recordRound(result, colors)`, `ranking()` (total, then wins, then pops), `remove(id)`, `history` (every round with every pop). In memory only (lost on restart); the persistent leaderboard is `Parts/PlayerPortal`, see below. `RoundResult` = `{ game, worldId, endedAt, startedAt?, scores, pops }`. |
 | `WORLDS` (`worlds.ts`) | The 10 Lumora worlds: `{ id, name, tagline, color }`. |
+
+## Leaderboard (`packages/server/src/leaderboard.ts`, link to `Parts/PlayerPortal`)
+
+Off unless `LEADERBOARD_URL` and `LEADERBOARD_SECRET` are set. Flow:
+1. The player opens the portal (`Parts/PlayerPortal`, its `CONTROLLER_URL` = this phone page), plays as guest or logs in, taps Play.
+2. The portal redirects to the phone page with `?portal=<token>`: `base64url(JSON {id, nickname, exp}) + "." + base64url(HMAC-SHA256(GAME_SECRET, first part))`. The phone prefills the name with the nickname and sends the token in `join`.
+3. The server verifies the token with `LEADERBOARD_SECRET` (= the portal's `GAME_SECRET`) and keeps the portal player id.
+4. After each round, one `POST {LEADERBOARD_URL}/api/finish` per portal player (`Authorization: Bearer <secret>`), body `{ matchId, playerId, world, room, points, placement, started }`. `matchId` = `pc-<endedAt>-<random>` (one per round), `world` = the world id, `room` = `LEADERBOARD_ROOM`, `placement` = 1 + players with more points (ties share). Fire-and-forget with a `LEADERBOARD_TIMEOUT_MS` timeout, no retries; one log line per round (`leaderboard pc-…: 2/3 sent, 1 without portal`). The game never waits for it.
+
+Players who joined without the portal play normally and stay off the leaderboard. The phone shows a "Leaderboard" link (new tab) when `LEADERBOARD_PUBLIC_URL` is set: `#results` for portal players, `#board` otherwise.
+
+| Export | Does |
+|---|---|
+| `verifyPortalToken(token, secret, now)` | `{ id, nickname }` or null (missing, forged, expired, malformed). |
+| `roundEntries(result, portalIds, matchId, room)` | `FinishBody[]` for the players with a portal id. |
+| `createLeaderboard(opts, fetch?, log?)` | `{ enabled, verify(token, now), submit(result, portalIds) }`. `submit` never rejects. |
 
 ## Shared (`packages/shared/src`, imported as `@playercontrol/shared`)
 
@@ -110,13 +127,13 @@ Types live in `packages/shared/src/types.ts`.
 
 ## Config (`.env`)
 
-See `.env.example`; every value is commented there. Server-side: `PORT`, `HTTPS`, `MAX_PLAYERS`, `TICK_HZ`, `MOVE_SPEED`, `MOVE_ACCEL`, `AIM_TIMEOUT_MS`, `RECONNECT_GRACE_MS`. Sent to the pages: `AIM_HZ`, `PROCESS_WIDTH`, `FILTER_*`, `CAMERA_WIDTH`, `CAMERA_HEIGHT`, `CAMERA_FPS`, `CAMERA_EXPOSURE_COMP`, `GYRO_MAX_MS`, `ZOOM_ROI`, `ZOOM_CAMERA`, `ZOOM_TARGET`, `ZOOM_MAX`, `ROI_MARGIN`, `INTERP_DELAY_MS`, `PUBLIC_URL`. Booleans accept `on`/`off`.
+See `.env.example`; every value is commented there. Server-side: `PORT`, `HTTPS`, `MAX_PLAYERS`, `TICK_HZ`, `MOVE_SPEED`, `MOVE_ACCEL`, `AIM_TIMEOUT_MS`, `RECONNECT_GRACE_MS`. Sent to the pages: `AIM_HZ`, `PROCESS_WIDTH`, `FILTER_*`, `CAMERA_WIDTH`, `CAMERA_HEIGHT`, `CAMERA_FPS`, `CAMERA_EXPOSURE_COMP`, `GYRO_MAX_MS`, `ZOOM_ROI`, `ZOOM_CAMERA`, `ZOOM_TARGET`, `ZOOM_MAX`, `ROI_MARGIN`, `INTERP_DELAY_MS`, `PUBLIC_URL`, `LEADERBOARD_PUBLIC_URL` (as `leaderboardUrl`). Leaderboard (server only): `LEADERBOARD_URL`, `LEADERBOARD_SECRET`, `LEADERBOARD_ROOM`, `LEADERBOARD_TIMEOUT_MS`. Booleans accept `on`/`off`.
 
 ## Tools
 
 | Command | Does |
 |---|---|
-| `npm test` | Vitest: homography, One Euro filter, aim on synthetic perspective frames using the real detector (also with 8-16 px motion blur and far markers), detection zoom on a far-away screen in a 1080p frame, auto zoom, gyro model and fusion, character movement, game rules, voting, balloons, scoreboard, full match cycle, interpolation. |
+| `npm test` | Vitest: homography, One Euro filter, aim on synthetic perspective frames using the real detector (also with 8-16 px motion blur and far markers), detection zoom on a far-away screen in a 1080p frame, auto zoom, gyro model and fusion, character movement, game rules, voting, balloons, scoreboard, full match cycle, interpolation, leaderboard token + posting (fake fetch). |
 | `npm run typecheck` | `tsc` over all packages. |
 | `npm run markers [-- --quiet 2]` | Printable SVGs in `tools/out/`. |
 | `npm run load-test -- --url https://localhost:8443 --phones 20 --seconds 30` | Bots + one display client. Reports state rate, state age, gaps and lag build-up. |

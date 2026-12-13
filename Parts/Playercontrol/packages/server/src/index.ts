@@ -7,6 +7,7 @@ import { Server } from 'socket.io';
 import type { ClientToServer, ServerToClient } from '@playercontrol/shared';
 import { env } from './env.ts';
 import { Game } from './game.ts';
+import { createLeaderboard } from './leaderboard.ts';
 import { loadOrCreateCert } from './tls.ts';
 
 const here = dirname(fileURLToPath(import.meta.url)); // packages/server/dist
@@ -17,7 +18,13 @@ app.use(express.static(resolve(here, '../../controller/dist')));
 
 const server = env.https === 'off' ? createHttp(app) : createHttps(await loadOrCreateCert(env.certDir), app);
 const io = new Server<ClientToServer, ServerToClient>(server);
-const game = new Game(env.game);
+const leaderboard = createLeaderboard(env.leaderboard);
+const game = new Game({
+  ...env.game,
+  verifyPortal: leaderboard.verify,
+  onRound: (result, portalIds) => { void leaderboard.submit(result, portalIds); }, // fire-and-forget, never blocks the tick
+});
+console.log(`leaderboard ${leaderboard.enabled ? `on: ${env.leaderboard.url}` : 'off (LEADERBOARD_URL/LEADERBOARD_SECRET empty)'}`);
 
 io.on('connection', (socket) => {
   socket.on('join', (msg) => {

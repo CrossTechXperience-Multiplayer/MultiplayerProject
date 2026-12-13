@@ -4,8 +4,15 @@ import {
   type AimMsg, type JoinErrorMsg, type JoinMsg, type JoinedMsg, type MotionParams, type PopMsg, type StateMsg, type StatusMsg,
 } from '@playercontrol/shared';
 import { MATCH, Match } from './match/match.ts';
+import type { RoundResult } from './match/scoreboard.ts';
 
-export type GameOptions = { maxPlayers: number; motion: MotionParams; aimTimeoutMs: number; graceMs: number };
+export type GameOptions = {
+  maxPlayers: number; motion: MotionParams; aimTimeoutMs: number; graceMs: number;
+  /** Portal player id for a `join.portal` token, or null (see leaderboard.ts). */
+  verifyPortal?: (token: unknown, now: number) => string | null;
+  /** After each round: the result and game player id -> portal player id (only players who came via the portal). */
+  onRound?: (result: RoundResult, portalIds: ReadonlyMap<string, string>) => void;
+};
 
 /** 20 visually distinct colours (Trubetskoy palette), assigned in order. */
 export const PALETTE = [
@@ -16,6 +23,8 @@ export const PALETTE = [
 type Player = {
   id: string; name: string; color: string; conf: number;
   motion: PlayerMotion; lastAimAt: number; socketId: string | null; leftAt: number | null;
+  /** Player id in Parts/PlayerPortal, from a verified join token; null = not on the leaderboard. */
+  portalId: string | null;
 };
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -38,6 +47,10 @@ export class Game {
 
   constructor(private opts: GameOptions, rnd: () => number = Math.random) {
     this.match = new Match(rnd);
+    this.match.onRoundEnd = (result) => {
+      const ids = new Map([...this.players.values()].flatMap((p) => (p.portalId ? [[p.id, p.portalId] as const] : [])));
+      opts.onRound?.(result, ids);
+    };
   }
 
   /** Add a player, or reattach a disconnected one via rejoinId. */
@@ -49,6 +62,7 @@ export class Game {
     if (old && old.socketId === null) {
       old.socketId = socketId;
       old.leftAt = null;
+      old.portalId ??= this.opts.verifyPortal?.(msg.portal, now) ?? null;
       this.bySocket.set(socketId, old.id);
       return this.joined(old);
     }
@@ -62,6 +76,7 @@ export class Game {
       conf: 0,
       motion: Object.assign(new PlayerMotion(MATCH.spawn.x + (this.players.size % 5 - 2) * 40, MATCH.spawn.y, this.opts.motion), { keepout: MARKER_KEEPOUT }),
       lastAimAt: -Infinity, socketId, leftAt: null,
+      portalId: this.opts.verifyPortal?.(msg.portal, now) ?? null,
     };
     this.players.set(p.id, p);
     this.bySocket.set(socketId, p.id);

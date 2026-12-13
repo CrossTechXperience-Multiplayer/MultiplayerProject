@@ -13,6 +13,7 @@ html, body { margin: 0; height: 100%; background: #111; color: #eee; font: 16px 
 #conn { margin-left: auto; font-size: 13px; opacity: .8; }
 #game { position: fixed; top: calc(env(safe-area-inset-top) + 40px); left: 0; right: 0; padding: 6px calc(12px + env(safe-area-inset-right)) 6px calc(12px + env(safe-area-inset-left)); background: #0006; font-size: 15px; text-align: center; }
 #game:empty { display: none; }
+#board { position: fixed; left: calc(12px + env(safe-area-inset-left)); bottom: calc(12px + env(safe-area-inset-bottom)); padding: 8px 12px; border-radius: 8px; background: #0009; color: #fff; text-decoration: none; }
 #debugToggle { position: fixed; right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); padding: 8px 12px; border-radius: 8px; border: 0; background: #0009; color: #fff; }
 #debug { position: fixed; left: calc(8px + env(safe-area-inset-left)); bottom: calc(56px + env(safe-area-inset-bottom)); max-height: calc(100% - 140px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: auto; padding: 8px; background: #000b; border-radius: 8px; font-size: 13px; }
 #debug pre { margin: 0 0 6px; font: 13px ui-monospace, monospace; }

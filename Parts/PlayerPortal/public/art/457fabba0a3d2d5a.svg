@@ -1,0 +1,9 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="100" height="156" viewBox="0 0 100 156" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Portal interior">
+<ellipse cx="50" cy="78" rx="50" ry="78" fill="#203949"/>
+<mask id="stroke0_0_15" fill="white">
+<path d="M100 78C100 121.078 77.6142 156 50 156C22.3858 156 0 121.078 0 78C0 34.9218 22.3858 0 50 0C77.6142 0 100 34.9218 100 78Z"/>
+</mask>
+<ellipse cx="50" cy="78" rx="50" ry="78" stroke-width="2" stroke="#F8DDA2" mask="url(#stroke0_0_15)"/>
+</g>
+</svg>
