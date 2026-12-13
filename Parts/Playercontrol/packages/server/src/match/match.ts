@@ -23,6 +23,12 @@ export type MatchPlayer = { id: string; name: string; color: string; motion: Pla
 
 const mapX = (x: number) => x / WORLD_W, mapY = (y: number) => y / WORLD_H;
 
+/** Ids with the most points (ties all win); nobody when the best is 0. */
+export function roundWinners(scores: readonly { playerId: string; points: number }[]): string[] {
+  const top = Math.max(0, ...scores.map((s) => s.points));
+  return top > 0 ? scores.filter((s) => s.points === top).map((s) => s.playerId) : [];
+}
+
 export class Match {
   phase: Phase = 'lobby';
   readonly scoreboard = new Scoreboard();
@@ -34,6 +40,8 @@ export class Match {
   onRoundEnd: ((result: RoundResult) => void) | null = null;
   private startedAt = 0;
   private names = new Map<string, { name: string; color: string }>(); // last known, for players who left mid-round
+  /** Last round's winners (crown), from the results until the next round starts. */
+  private crowned: string[] = [];
 
   constructor(private rnd: () => number = Math.random) {
     this.vote = new VoteRound(rnd);
@@ -49,6 +57,7 @@ export class Match {
         if (winner) {
           this.world = winner;
           this.round = null;
+          this.crowned = []; // the crown is up for grabs again
           this.enter('intro', MATCH.introS, players);
         }
         return [];
@@ -107,6 +116,7 @@ export class Match {
       props: this.props().map((p) => ({ kind: p.kind, x: mapX(p.x), y: mapY(p.y), r: mapY(p.r) })),
       scores: this.phase === 'play' || this.phase === 'results' ? this.roundScores() : [],
       totals: this.scoreboard.ranking(),
+      crowned: [...this.crowned],
     };
   }
 
@@ -141,6 +151,7 @@ export class Match {
       scores: scores.map(({ playerId, name, points }) => ({ playerId, name, points })), pops: [...this.round!.pops],
     };
     this.scoreboard.recordRound(result, new Map(scores.map((s) => [s.playerId, s.color])));
+    this.crowned = roundWinners(result.scores);
     this.onRoundEnd?.(result);
     this.enter('results', MATCH.resultsS);
   }

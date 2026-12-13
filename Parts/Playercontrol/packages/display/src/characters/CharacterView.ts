@@ -46,6 +46,9 @@ export class CharacterView {
   private shadow: Phaser.GameObjects.Ellipse;
   private label: Phaser.GameObjects.Text;
   private lostIcon: Phaser.GameObjects.Text;
+  private crown: Phaser.GameObjects.Container;
+  private crowned = false;
+  private top = 0; // label height above the feet
   private mode: 'rig' | 'sprite' | 'traveller';
 
   // rigged sprite parts
@@ -95,6 +98,10 @@ export class CharacterView {
       this.body = this.mode === 'rig' ? this.buildRig(scene, skin!, rig!) : this.buildSprite(scene, skin!);
     }
     const top = this.mode === 'traveller' ? 92 : SPRITE_H + 8;
+    this.top = top;
+    // winner's crown: sits on the head inside the body, so it bobs, hops and leans along
+    this.crown = CharacterView.buildCrown(scene).setPosition(0, -top + 12).setVisible(false).setScale(0);
+    this.body.add(this.crown);
 
     this.label = scene.add
       .text(0, -top, name, { fontFamily: FONT, fontSize: '18px', fontStyle: '600', color: BRAND.creamCss, stroke: '#03070C', strokeThickness: 5 })
@@ -105,6 +112,42 @@ export class CharacterView {
       .setVisible(false);
 
     this.root = scene.add.container(0, 0, [...parts, this.body, this.label, this.lostIcon]);
+  }
+
+  /** Show or hide the round winner's crown (pops in with a sparkle, shrinks away). The name moves up over it. */
+  setCrown(on: boolean) {
+    if (on === this.crowned) return;
+    this.crowned = on;
+    this.scene.tweens.killTweensOf(this.crown);
+    if (on) {
+      this.crown.setVisible(true).setScale(0).setAngle(-25);
+      this.scene.tweens.add({ targets: this.crown, scale: 1, angle: 0, duration: 500, ease: 'Back.Out' });
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const s = this.scene.add.text(this.root.x, this.root.y - this.top, '✦', { fontFamily: FONT, fontSize: '20px', color: '#ffe38a' })
+          .setOrigin(0.5).setDepth(this.root.depth + 1);
+        this.scene.tweens.add({ targets: s, x: s.x + Math.cos(a) * 55, y: s.y + Math.sin(a) * 40, alpha: 0, duration: 650, ease: 'Quad.Out', onComplete: () => s.destroy() });
+      }
+    } else {
+      this.scene.tweens.add({ targets: this.crown, scale: 0, duration: 250, ease: 'Back.In', onComplete: () => this.crown.setVisible(false) });
+    }
+    const lift = on ? 30 : 0;
+    this.label.setY(-this.top - lift);
+    this.lostIcon.setY(-this.top - 24 - lift);
+  }
+
+  /** Gold crown, ~46 x 30 px, origin at the bottom centre of its band. */
+  private static buildCrown(scene: Phaser.Scene): Phaser.GameObjects.Container {
+    const g = scene.add.graphics();
+    const gold = 0xf2c23a, dark = 0xa8741a;
+    g.fillStyle(gold, 1).lineStyle(2.5, dark, 1);
+    const pts = [-23, 0, -23, -22, -12, -11, 0, -28, 12, -11, 23, -22, 23, 0].reduce<Phaser.Math.Vector2[]>((a, v, i, all) => (i % 2 ? a : [...a, new Phaser.Math.Vector2(v, all[i + 1]!)]), []);
+    g.fillPoints(pts, true).strokePoints(pts, true);
+    g.fillStyle(dark, 1).fillRect(-23, -7, 46, 3);
+    g.fillStyle(0xe6194b, 1).fillCircle(0, -14, 3.5);
+    g.fillStyle(0x4363d8, 1).fillCircle(-12, -4, 2.5).fillCircle(12, -4, 2.5);
+    g.fillStyle(0xffffff, 0.9).fillCircle(-23, -23, 3).fillCircle(0, -29, 3.5).fillCircle(23, -23, 3);
+    return scene.add.container(0, 0, [g]);
   }
 
   // ---------------------------------------------------------------- builders

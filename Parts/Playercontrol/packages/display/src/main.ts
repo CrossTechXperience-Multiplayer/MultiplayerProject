@@ -14,7 +14,18 @@ const qr = document.getElementById('qr')!;
 
 const cfg: ClientConfig = await fetch('/api/config').then((r) => r.json());
 const joinUrl = cfg.publicUrl || `${location.origin}/`;
-(qr.querySelector('img') as HTMLImageElement).src = await QRCode.toDataURL(joinUrl, { margin: 2, scale: 8 });
+const QR_SCALE = 8; // image px per QR square
+const qrImg = qr.querySelector('img') as HTMLImageElement;
+qrImg.src = await QRCode.toDataURL(joinUrl, { margin: 2, scale: QR_SCALE });
+/** About 18% of the screen high, but a whole number of device pixels per square, so every square is the same size. */
+function sizeQr(): void {
+  const squares = qrImg.naturalWidth / QR_SCALE, dpr = devicePixelRatio || 1;
+  if (!squares) return;
+  const perSquare = Math.max(1, Math.floor((innerHeight * 0.18 * dpr) / squares));
+  qrImg.style.height = qrImg.style.width = `${(perSquare * squares) / dpr}px`;
+}
+qrImg.decode().then(sizeQr, () => {});
+addEventListener('resize', sizeQr);
 document.getElementById('url')!.textContent = joinUrl;
 
 const interp = new Interpolator(cfg.interpDelayMs);

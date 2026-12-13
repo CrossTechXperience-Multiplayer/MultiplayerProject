@@ -99,12 +99,21 @@ export class HighscoreView {
     this.title.setText(msg.title);
     this.texts.forEach((t, i) => {
       const r = msg.rows[i];
-      if (!r && i === 0) { t.rank.setText(''); this.nameColor[i] = '#f2eee4'; t.name.setText('No scores yet · pop some balloons!').setAlpha(0.6); t.pts.setText(''); return; }
+      t.name.setScale(1).setX(70).setOrigin(0, 0.5);
+      if (!r && i === 0) { // empty board: one short hint, centred
+        t.rank.setText(''); t.pts.setText('');
+        this.nameColor[i] = '#f2eee4';
+        t.name.setText('No scores yet!').setAlpha(0.6).setX(BOARD.w / 2).setOrigin(0.5, 0.5);
+        return;
+      }
       t.rank.setText(r ? String(r.rank) : '');
       // players who are here right now show in their own colour
       this.nameColor[i] = (r?.playerId && colors.get(r.playerId)) || '#f2eee4';
       t.name.setText(r ? r.name : '').setAlpha(1);
       t.pts.setText(r ? String(r.points) : '');
+      // long names shrink to fit between the rank and the points
+      const room = BOARD.w - 22 - t.pts.width - 14 - 70;
+      if (t.name.width > room) t.name.setScale(room / t.name.width);
     });
   }
 

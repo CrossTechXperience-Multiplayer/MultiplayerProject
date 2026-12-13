@@ -37,6 +37,8 @@ export type MatchState = {
   /** This round, best first (play and results). */
   scores: RoundScore[];
   totals: TotalScore[];
+  /** Winners of the last round (most points, ties all win, 0 points never): they wear a crown until the next round starts. */
+  crowned: string[];
 };
 
 /** t = server time in ms when the state was produced. */

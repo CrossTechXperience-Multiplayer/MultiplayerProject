@@ -43,6 +43,7 @@ export class StageScene extends Phaser.Scene {
     const now = this.time.now;
     this.matchView.update(this.feed.match(), dt);
     for (const pop of this.feed.takePops()) this.matchView.pop(pop);
+    const crowned = new Set(this.feed.match()?.crowned ?? []);
     const seen = new Set<string>();
     for (const p of this.feed.players()) {
       seen.add(p.id);
@@ -58,6 +59,7 @@ export class StageScene extends Phaser.Scene {
         dt,
         now,
       );
+      view.setCrown(crowned.has(p.id));
     }
     const board = this.feed.takeHighscores();
     if (board) this.highscores.setBoard(board);

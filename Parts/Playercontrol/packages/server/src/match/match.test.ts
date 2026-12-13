@@ -4,7 +4,7 @@ import { BALLOON, BalloonRound, touches } from './balloons.ts';
 import { LAYOUTS, PLAYABLE } from './layouts.ts';
 import { VOTE, VoteRound } from './lobby.ts';
 import { WORLDS } from './worlds.ts';
-import { MATCH, Match, type MatchPlayer } from './match.ts';
+import { MATCH, Match, roundWinners, type MatchPlayer } from './match.ts';
 import { Scoreboard, type RoundResult } from './scoreboard.ts';
 
 /** Deterministic rnd (LCG). */
@@ -151,6 +151,7 @@ describe('Match', () => {
     const s0 = m.state();
     expect(s0.phase).toBe('lobby');
     expect(s0.timeLeft).toBeNull();
+    expect(s0.crowned).toEqual([]);
     const portal = s0.portals[0]!;
     const a = player('a', portal.x * WORLD_W, portal.y * WORLD_H);
     const dt = 1 / 60;
@@ -164,6 +165,7 @@ describe('Match', () => {
     run(MATCH.introS + MATCH.countdownS + 0.1);
     const play = m.state();
     expect(play.phase).toBe('play');
+    expect(play.crowned).toEqual([]);
     expect(play.props).toHaveLength(LAYOUTS.dreams!.props.length); // bushes of the world being played
     expect(play.balloons.length).toBe(BALLOON.target(1));
 
@@ -177,6 +179,7 @@ describe('Match', () => {
     run(BALLOON.roundSeconds);
     const res = m.state();
     expect(res.phase).toBe('results');
+    expect(res.crowned).toEqual(['a']); // the winner gets the crown
     expect(res.scores[0]).toMatchObject({ playerId: 'a', name: 'A' });
     expect(res.totals[0]!.total).toBe(res.scores[0]!.points);
     expect(ended).toHaveLength(1);
@@ -189,7 +192,20 @@ describe('Match', () => {
     expect(back.portals).toHaveLength(Math.min(VOTE.portals, PLAYABLE.length));
     expect(back.props).toEqual([]); // no bushes in the lobby
     expect(back.totals).toHaveLength(1);
+    expect(back.crowned).toEqual(['a']); // still crowned in the lobby
+
     expect(m.status('a', 1)).toMatchObject({ phase: 'lobby', rank: 1, total: res.totals[0]!.total });
+
+    // next round: the crown is up for grabs again
+    a.motion.teleport(back.portals[0]!.x * WORLD_W, back.portals[0]!.y * WORLD_H);
+    run(VOTE.unanimousSeconds + 0.1);
+    expect(m.state()).toMatchObject({ phase: 'intro', crowned: [] });
+  });
+
+  it('crowns everyone tied on top, nobody with 0 points', () => {
+    expect(roundWinners([{ playerId: 'a', points: 5 }, { playerId: 'b', points: 7 }, { playerId: 'c', points: 7 }])).toEqual(['b', 'c']);
+    expect(roundWinners([{ playerId: 'a', points: 0 }])).toEqual([]);
+    expect(roundWinners([])).toEqual([]);
   });
 
   it('ignores disconnected players for votes', () => {
