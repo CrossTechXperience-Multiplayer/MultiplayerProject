@@ -130,6 +130,23 @@ describe('leave field', () => {
     expect(g.statusFor('a')!.leaving).toBeNull();
   });
 
+  it('gives the first 10 players 10 different default colours', () => {
+    const g = new Game(opts);
+    const skins = new Set<string>();
+    for (let i = 0; i < 10; i++) skins.add((g.join(`s${i}`, { name: `P${i}` }, 0) as JoinedMsg).skin);
+    expect(skins.size).toBe(10);
+    expect([...skins].every((id) => SKINS.some((s) => s.id === id))).toBe(true);
+  });
+
+  it('swaps a taken random default for a free colour, but keeps a skin the player chose', () => {
+    const g = new Game(opts);
+    g.join('a', { name: 'A', skin: 'hero-red', skinPicked: true }, 0);
+    const kept = g.join('b', { name: 'B', skin: 'hero-red', skinPicked: false }, 0) as JoinedMsg;
+    expect(kept.skin).not.toBe('hero-red'); // only the default: swapped
+    const chosen = g.join('c', { name: 'C', skin: 'hero-red', skinPicked: true }, 0) as JoinedMsg;
+    expect(chosen.skin).toBe('hero-red'); // a real choice is kept even if someone has it
+  });
+
   it('uses the character picked on the phone, falls back for unknown ones, keeps it on rejoin', () => {
     SKINS.push({ id: 'test-a', name: 'A', rig: false }, { id: 'test-b', name: 'B', rig: false });
     try {

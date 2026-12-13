@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  LEAVE, MARKER_KEEPOUT, PlayerMotion, onLeaveField, WALK_BOUNDS, WORLD_H, WORLD_W, isSkin, separation, skinFor,
+  LEAVE, MARKER_KEEPOUT, PlayerMotion, onLeaveField, WALK_BOUNDS, WORLD_H, WORLD_W, freeSkin, isSkin, separation,
   type AimMsg, type JoinErrorMsg, type JoinMsg, type JoinedMsg, type MotionParams, type PopMsg, type StateMsg, type StatusMsg,
 } from '@playercontrol/shared';
 import { MATCH, Match } from './match/match.ts';
@@ -50,7 +50,7 @@ export class Game {
   private pops: PopMsg[] = [];
   private leftSockets: string[] = [];
 
-  constructor(private opts: GameOptions, rnd: () => number = Math.random) {
+  constructor(private opts: GameOptions, private rnd: () => number = Math.random) {
     this.match = new Match(rnd);
     this.match.onRoundEnd = (result) => {
       const ids = new Map([...this.players.values()].flatMap((p) => (p.portalId ? [[p.id, p.portalId] as const] : [])));
@@ -79,7 +79,7 @@ export class Game {
     const p: Player = {
       id,
       name: this.uniqueName(sanitizeName(msg.name)),
-      skin: isSkin(msg.skin) ? msg.skin : skinFor(id),
+      skin: this.skinForJoin(msg),
       color: PALETTE.find((c) => !used.has(c)) ?? PALETTE[this.players.size % PALETTE.length]!,
       conf: 0,
       motion: Object.assign(new PlayerMotion(MATCH.spawn.x + (this.players.size % 5 - 2) * 40, MATCH.spawn.y, this.opts.motion), { keepout: MARKER_KEEPOUT }),
@@ -188,6 +188,18 @@ export class Game {
   private playerOf(socketId: string): Player | undefined {
     const id = this.bySocket.get(socketId);
     return id ? this.players.get(id) : undefined;
+  }
+
+  /** Skins worn by players in the game right now. */
+  usedSkins(): Set<string> {
+    return new Set([...this.players.values()].map((p) => p.skin));
+  }
+
+  /** The skin a new player gets: their pick, or a free colour when they kept the random default and it's taken. */
+  private skinForJoin(msg: Partial<JoinMsg>): string {
+    const used = this.usedSkins();
+    if (isSkin(msg.skin) && (msg.skinPicked || !used.has(msg.skin))) return msg.skin;
+    return freeSkin(used, this.rnd);
   }
 
   private joined(p: Player): JoinedMsg { return { id: p.id, color: p.color, name: p.name, skin: p.skin }; }
