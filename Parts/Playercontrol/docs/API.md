@@ -86,7 +86,7 @@ Players who joined without the portal play normally and stay off the leaderboard
 
 ## Highscore board (`packages/server/src/highscores.ts`)
 
-The lobby board. With `LEADERBOARD_URL` set it shows the portal's `GET /api/leaderboard?period=<HIGHSCORE_PERIOD>` (best single round per registered player, top 10), re-read every `HIGHSCORE_REFRESH_MS` (15 s) and right after a round's results were sent. Without a portal, or while it can't be reached, it shows this server's own best round per player since it started (`title` "Today", in memory, 0-point rounds left out), so QR players appear too. One log line when it switches between the two.
+The lobby board. With `LEADERBOARD_URL` set it shows the portal's `GET /api/leaderboard?period=<HIGHSCORE_PERIOD>` (best single round per registered player, top 10), re-read every `HIGHSCORE_REFRESH_MS` (15 s) and right after a round's results were sent. Without a portal, or while it can't be reached, it shows this server's own best round per player name since it started (`title` "Today", in memory, 0-point rounds left out; keyed by name, case-insensitive, so a phone that reloads and gets a new id keeps one row), so QR players appear too. One log line when it switches between the two.
 
 | Export | Does |
 |---|---|
@@ -94,7 +94,7 @@ The lobby board. With `LEADERBOARD_URL` set it shows the portal's `GET /api/lead
 | `portalRows(rows, identities)` | Portal rows → board rows; ties share a rank; top 10. |
 | `parsePeriod(raw)` | `weekly` (default) \| `monthly` \| `all-time`. |
 
-`Game.identities()` = connected players' `{ id, portalId }`.
+`Game.identities()` = connected players' `{ id, name, portalId }`.
 
 ## Shared (`packages/shared/src`, imported as `@playercontrol/shared`)
 
@@ -119,6 +119,7 @@ The lobby board. With `LEADERBOARD_URL` set it shows the portal's `GET /api/lead
 | `arucoCjs()` (`vite-plugin-aruco.ts`) | Vite plugin that wraps js-aruco2 (which exports via top-level `this`) so the browser bundle works. |
 
 ## Phone (`packages/controller/src`)
+- Join is one-shot: the first tap disables the button and later taps are ignored (re-enabled only if the camera fails), so spamming Join can't create several players.
 
 - `camera.ts`: `startCamera(video, { width, height, frameRate, exposureComp })` opens the rear camera (ideal `CAMERA_WIDTH`x`CAMERA_HEIGHT`@`CAMERA_FPS`). It applies negative exposure compensation where supported, because a shorter exposure means less motion blur. Returns `Camera { exposureRange, setExposure(ev), zoomRange, zoom, setZoom(z), describe() }`. `onEachFrame(video, fn)` uses `requestVideoFrameCallback`.
 - `motion.ts`: `requestMotionPermission()` (iOS needs it inside the Join tap) and `GyroIntegrator` (`start()`, `take()` = rotation in radians since the last call, `null` if no gyro events for 200 ms). Rotations are turned into screen axes with `toScreenAxes(rot, screen.orientation.angle)`, because the camera image rotates with the page; so the learned gyro mapping stays valid when the phone is turned.

@@ -48,8 +48,13 @@ function portalNickname(token: string): string {
   }
 }
 
+let joining = false; // one player per phone: ignore further taps while the camera starts or after joining
 $<HTMLFormElement>('join').addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (joining) return;
+  joining = true;
+  const button = $<HTMLFormElement>('join').querySelector('button');
+  if (button) button.disabled = true;
   const name = $<HTMLInputElement>('name').value.trim();
   localStorage.setItem(NAME_KEY, name);
   const motion = requestMotionPermission(); // must start inside the user gesture (iOS)
@@ -58,6 +63,8 @@ $<HTMLFormElement>('join').addEventListener('submit', async (e) => {
     camera = await startCamera(video, cfg.camera);
   } catch (err) {
     $('error').textContent = `Camera failed: ${(err as Error).message}. Is the page on HTTPS?`;
+    joining = false; // let them try again
+    if (button) button.disabled = false;
     return;
   }
   const gyro = new GyroIntegrator();

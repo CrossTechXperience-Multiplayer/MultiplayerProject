@@ -131,8 +131,8 @@ export class Game {
   }
 
   /** Connected players' game and portal ids (for the highscore board). */
-  identities(): { id: string; portalId: string | null }[] {
-    return [...this.players.values()].flatMap((p) => (p.socketId ? [{ id: p.id, portalId: p.portalId }] : []));
+  identities(): { id: string; name: string; portalId: string | null }[] {
+    return [...this.players.values()].flatMap((p) => (p.socketId ? [{ id: p.id, name: p.name, portalId: p.portalId }] : []));
   }
 
   /** Socket ids of connected players. */

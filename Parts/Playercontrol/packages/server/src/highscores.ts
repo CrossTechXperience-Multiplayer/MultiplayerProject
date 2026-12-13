@@ -11,8 +11,11 @@ export type Period = 'weekly' | 'monthly' | 'all-time';
 export type HighscoreOptions = { url: string; period: Period; timeoutMs: number };
 /** A row of the portal's /api/leaderboard. */
 type PortalRow = { id: string; nickname: string; points: number };
-/** Who is playing now: game player id and portal player id (null = not via the portal). */
-export type Identity = { id: string; portalId: string | null };
+/** Who is playing now: game player id, name, and portal player id (null = not via the portal). */
+export type Identity = { id: string; name: string; portalId: string | null };
+
+/** Same name, any case and spacing = same player on the "Today" list. */
+const nameKey = (name: string) => name.trim().toLowerCase();
 type Fetch = (url: string, init: { signal: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
 
 export const TOP = 10;
@@ -37,7 +40,7 @@ const isPortalRows = (v: unknown): v is PortalRow[] =>
   Array.isArray(v) && v.every((r) => r && typeof r.id === 'string' && typeof r.nickname === 'string' && typeof r.points === 'number');
 
 export class Highscores {
-  /** Best round per game player since start: id -> { name, points, at }. */
+  /** Best round per player name since start: name key -> { name, points, at }. Keyed by name, so a phone that reloads (new id) keeps one row. */
   private local = new Map<string, { name: string; points: number; at: number }>();
   /** Last good portal top 10, or null (no portal, or the last fetch failed). */
   private portal: PortalRow[] | null = null;
@@ -52,8 +55,9 @@ export class Highscores {
   /** Keep each player's best round (local fallback list). */
   recordRound(result: RoundResult): void {
     for (const s of result.scores) {
-      const old = this.local.get(s.playerId);
-      if (!old || s.points > old.points) this.local.set(s.playerId, { name: s.name, points: s.points, at: result.endedAt });
+      const key = nameKey(s.name);
+      const old = this.local.get(key);
+      if (!old || s.points > old.points) this.local.set(key, { name: s.name, points: s.points, at: result.endedAt });
     }
   }
 
@@ -77,12 +81,12 @@ export class Highscores {
   /** The board for the display. Portal list when available (even if empty), else today's local best. */
   message(players: readonly Identity[]): HighscoresMsg {
     if (this.portal) return { title: TITLES[this.opts.period], source: 'portal', rows: portalRows(this.portal, players) };
-    const live = new Set(players.map((p) => p.id));
+    const live = new Map(players.map((p) => [nameKey(p.name), p.id]));
     const best = [...this.local.entries()]
       .filter(([, b]) => b.points > 0)
       .sort(([, a], [, b]) => b.points - a.points || a.at - b.at)
       .slice(0, TOP)
-      .map(([id, b]) => ({ name: b.name, points: b.points, playerId: live.has(id) ? id : null }));
+      .map(([key, b]) => ({ name: b.name, points: b.points, playerId: live.get(key) ?? null }));
     return { title: 'Today', source: 'local', rows: ranked(best) };
   }
 }
