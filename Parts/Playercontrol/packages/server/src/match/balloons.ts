@@ -21,7 +21,8 @@ export const BALLOON = {
   goldChance: 0.1,
   points: { normal: 1, gold: 3 },
   gold: '#d8a84e',
-  colors: ['#ff5a7a', '#4cc9f0', '#8ae234', '#ffd23f', '#b084ff', '#ff9f43', '#2ee6c5'],
+  /** Plain balloon colours. No yellow: it would look like the gold (+3) balloon sprite. */
+  colors: ['#ff5a7a', '#4cc9f0', '#8ae234', '#b084ff', '#ff9f43', '#2ee6c5'],
   /** How many balloons are up at once, for a number of players. */
   target: (players: number) => Math.max(4, Math.min(12, 3 + players)),
 };

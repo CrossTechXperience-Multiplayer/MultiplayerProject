@@ -6,6 +6,7 @@ import { GameView } from './gameView.ts';
 import { HighscoreView } from './highscoreView.ts';
 import { LeaveView } from './leaveView.ts';
 import { preloadWorlds } from './worldView.ts';
+import { preloadBalloons } from './balloonView.ts';
 
 /** What the stage reads each frame (from main.ts). */
 export type StageFeed = { players: () => PlayerState[]; match: () => MatchState | null; takePops: () => PopMsg[]; takeHighscores: () => HighscoresMsg | null };
@@ -27,6 +28,7 @@ export class StageScene extends Phaser.Scene {
   preload(): void {
     preloadSkins(this);
     preloadWorlds(this);
+    preloadBalloons(this);
   }
 
   create(): void {
