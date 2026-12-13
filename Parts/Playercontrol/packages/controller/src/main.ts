@@ -3,6 +3,7 @@ import { AutoZoom, DEFAULT_AUTO_ZOOM, type ClientConfig, type ClientToServer, ty
 import { onEachFrame, startCamera, type Camera } from './camera.ts';
 import { GyroIntegrator, requestMotionPermission } from './motion.ts';
 import { drawOverlay } from './overlay.ts';
+import { showLandscapeHint, tryLockLandscape } from './orientation.ts';
 import { AimTracker, type TrackResult } from './tracker.ts';
 import './style.css';
 
@@ -41,6 +42,8 @@ $<HTMLFormElement>('join').addEventListener('submit', async (e) => {
   if (await motion) gyro.start();
   $('join').hidden = true;
   $('play').hidden = false;
+  showLandscapeHint($('turn'));
+  tryLockLandscape();
   void navigator.wakeLock?.request('screen').catch(() => {});
   run(name, camera, gyro);
 });

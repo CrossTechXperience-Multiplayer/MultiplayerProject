@@ -3,6 +3,7 @@ import { WORLD_H, WORLD_W, type MatchState, type PlayerState, type PopMsg } from
 import { CharacterView } from './characters/CharacterView.ts';
 import { preloadSkins, skinFor } from './characters/skins.ts';
 import { GameView } from './gameView.ts';
+import { preloadWorlds } from './worldView.ts';
 
 /** What the stage reads each frame (from main.ts). */
 export type StageFeed = { players: () => PlayerState[]; match: () => MatchState | null; takePops: () => PopMsg[] };
@@ -21,6 +22,7 @@ export class StageScene extends Phaser.Scene {
 
   preload(): void {
     preloadSkins(this);
+    preloadWorlds(this);
   }
 
   create(): void {

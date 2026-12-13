@@ -19,13 +19,15 @@ Read this first, then `CLAUDE.md` (rules and architecture) and `docs/API.md` (al
 | Latency defaults (speed cap, filter, 60 Hz tick, 35 ms interp) + smaller markers (0.18) + camera zoom corner fix (target 0.4, max 3, zoom in only with 4 markers) | Branch `playercontrol/latency-markers`, synthetic tests + load test pass. **Owner phone test pending** |
 | Characters instead of dots: server runs `PlayerMotion`, display renders walking hero sprites with Phaser (from `Parts/PlayerMovement`); characters can't walk behind the markers (`MARKER_KEEPOUT`) | Branch `playercontrol/characters`, tests + build + browser check. **Owner phone test pending** |
 | Lobby voting + balloon popping + scores (server-run, from `Parts/PlayerMovement`), placeholder display drawing, phone status line | Branch `playercontrol/games`, tests + build + browser check with fake phones. **Owner phone test pending** |
+| Dreams world: plaza floor + cherry blossom bushes as obstacles; lobby offers only worlds with art (now only Dreams) | Branch `playercontrol/dreams` (from `playercontrol/games`), tests + build + browser check. **Owner phone test pending** |
 | Real-device measurements (accuracy, range, angles, latency, 20 phones) | TODO, see `docs/REPORT.md` |
 
 ## Branches / PRs (CrossTechXperience-Multiplayer/MultiplayerProject)
 - `main`: prototype + motion fixes + detection/camera zoom + latency/markers (PRs #2, #3, #4 merged; PR #1 closed as superseded). PR #5 added `hackathon-upload.zip` (now unpacked as `Parts/PlayerMovement`).
 - `playercontrol/latency-markers`: merged into `main` (PR #4).
 - `playercontrol/characters`: merged (PR #6).
-- `playercontrol/games`: lobby voting + balloon popping (no PR yet).
+- `playercontrol/games`: lobby voting + balloon popping, PR #9.
+- `playercontrol/dreams`: Dreams world art + bush obstacles, on top of `playercontrol/games` (no PR yet).
 - Start new work on a fresh branch from `main` (or from `playercontrol/games` until that's merged).
 - `gh pr edit` fails on this repo (Projects classic deprecation). Use the REST API instead, e.g. `gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -f base=main`.
 

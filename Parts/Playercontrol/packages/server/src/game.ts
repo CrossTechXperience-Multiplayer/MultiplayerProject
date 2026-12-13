@@ -96,7 +96,8 @@ export class Game {
       else if (now - p.lastAimAt > this.opts.aimTimeoutMs) p.motion.halt(); // stale aim: stop here
     }
     const all = [...this.players.values()].map((p) => p.motion);
-    for (const m of all) m.update(dt, separation(m, all), WALK_BOUNDS);
+    const props = this.match.props();
+    for (const m of all) { m.obstacles = props; m.update(dt, separation(m, all), WALK_BOUNDS); }
     const players = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, motion: p.motion, active: p.socketId !== null }));
     for (const ev of this.match.step(dt, now, players)) {
       this.pops.push({ balloonId: ev.balloonId, playerId: ev.playerId, kind: ev.kind, color: ev.color, points: ev.points, x: ev.at.x / WORLD_W, y: ev.at.y / WORLD_H });
