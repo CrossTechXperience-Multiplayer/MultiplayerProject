@@ -16,7 +16,7 @@ export type AimMsg = { x: number; y: number; conf: number; t: number };
  * leave = 0..1, how far the leave-field timer has run (0 = not on it).
  * ax, ay = where the phone points right now (map space, raw aim, not the walk target), null while it has no fresh aim.
  */
-export type PlayerState = { id: string; name: string; color: string; skin: string; x: number; y: number; vx: number; vy: number; conf: number; leave: number; ax: number | null; ay: number | null };
+export type PlayerState = { id: string; name: string; color: string; skin: string; /** hit by a hazard, can't move */ stunned: boolean; x: number; y: number; vx: number; vy: number; conf: number; leave: number; ax: number | null; ay: number | null };
 /** Game phases: lobby (vote) -> intro -> countdown -> play (balloons) -> results -> lobby. */
 export type Phase = 'lobby' | 'intro' | 'countdown' | 'play' | 'results';
 export type WorldInfo = { id: string; name: string; tagline: string; color: string };
@@ -26,6 +26,15 @@ export type PortalState = { world: WorldInfo; x: number; y: number; rx: number; 
 export type BalloonState = { id: number; x: number; y: number; r: number; kind: 'normal' | 'gold'; color: string; points: number };
 /** A prop in a world: characters walk around its round footprint. */
 export type PropState = { kind: 'bush'; x: number; y: number; r: number };
+/** A fire rune on the floor (hazard). x, y = centre, r = danger radius in map heights; progress = 0..1 through its phase. */
+export type RuneState = { id: number; x: number; y: number; r: number; phase: 'dark' | 'warn' | 'fire'; progress: number };
+/** A dropped gold coin (lost points) anyone can pick up. fromX/fromY = where it flew out from. ageS = seconds since dropped. */
+export type CoinState = { id: number; x: number; y: number; fromX: number; fromY: number; ageS: number; lifeS: number };
+/** One-off effects for the display (sent reliably). x, y in map space. */
+export type FxMsg =
+  | { kind: 'hit'; playerId: string; lost: number; x: number; y: number }
+  | { kind: 'coin'; playerId: string; x: number; y: number }
+  | { kind: 'ignite'; x: number; y: number };
 export type RoundScore = { playerId: string; name: string; color: string; points: number };
 /** Totals across all rounds since the server started (leaderboard comes later). */
 export type TotalScore = { playerId: string; name: string; color: string; total: number; pops: number; gold: number; rounds: number; wins: number; best: number };
@@ -39,6 +48,9 @@ export type MatchState = {
   balloons: BalloonState[];
   /** Props of the world being played (bushes, round obstacles). x, y = footprint centre, r = footprint radius in map heights. */
   props: PropState[];
+  /** Hazards of the world being played (play phase only). */
+  runes: RuneState[];
+  coins: CoinState[];
   /** This round, best first (play and results). */
   scores: RoundScore[];
   totals: TotalScore[];
@@ -75,6 +87,7 @@ export type ServerToClient = {
   joinError: (msg: JoinErrorMsg) => void;
   state: (msg: StateMsg) => void;
   pop: (msg: PopMsg) => void;
+  fx: (msg: FxMsg) => void;
   status: (msg: StatusMsg) => void;
   /** To the display: on join and whenever the board changes. */
   highscores: (msg: HighscoresMsg) => void;

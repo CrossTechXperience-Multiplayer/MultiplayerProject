@@ -63,6 +63,7 @@ setInterval(() => {
     s?.disconnect(true);
     console.log(`left ${id}`);
   }
+  for (const fx of game.takeFx()) io.to('display').emit('fx', fx);
 }, 1000 / env.tickHz);
 
 // Lobby highscore board: re-read the portal now and then, push to the display only when it changed.

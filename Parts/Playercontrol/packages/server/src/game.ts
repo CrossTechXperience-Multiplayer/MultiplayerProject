@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   LEAVE, MARKER_KEEPOUT, PlayerMotion, onLeaveField, WALK_BOUNDS, WORLD_H, WORLD_W, isSkin, separation, skinFor,
-  type AimMsg, type JoinErrorMsg, type JoinMsg, type JoinedMsg, type MotionParams, type PopMsg, type StateMsg, type StatusMsg,
+  type AimMsg, type FxMsg, type JoinErrorMsg, type JoinMsg, type JoinedMsg, type MotionParams, type PopMsg, type StateMsg, type StatusMsg,
 } from '@playercontrol/shared';
 import { MATCH, Match } from './match/match.ts';
 import type { RoundResult } from './match/scoreboard.ts';
@@ -98,9 +98,10 @@ export class Game {
     const p = this.playerOf(socketId);
     if (!p || !msg || !isNum(msg.x) || !isNum(msg.y)) return false;
     p.aimAt = { x: clamp01(msg.x), y: clamp01(msg.y) };
+    p.lastAimAt = now;
+    if (this.match.isStunned(p.id, now)) return true; // stunned by a hazard: aim ignored for now
     p.motion.setTarget(p.aimAt.x * WORLD_W, p.aimAt.y * WORLD_H);
     p.conf = isNum(msg.conf) ? clamp01(msg.conf) : 0;
-    p.lastAimAt = now;
     return true;
   }
 
@@ -120,6 +121,7 @@ export class Game {
     for (const p of this.players.values()) {
       if (p.leftAt !== null && now - p.leftAt > this.opts.graceMs) { this.players.delete(p.id); this.match.removePlayer(p.id); }
       else if (now - p.lastAimAt > this.opts.aimTimeoutMs) p.motion.halt(); // stale aim: stop here
+      if (this.match.isStunned(p.id, now)) p.motion.halt(); // stunned: stand still
     }
     const all = [...this.players.values()].map((p) => p.motion);
     const props = this.match.props();
@@ -149,6 +151,11 @@ export class Game {
     return this.leftSockets.splice(0);
   }
 
+  /** Hazard effects since the last call (for the display). */
+  takeFx(): FxMsg[] {
+    return this.match.takeFx();
+  }
+
   /** Pops since the last call (for the display's effect). */
   takePops(): PopMsg[] {
     return this.pops.splice(0);
@@ -175,7 +182,7 @@ export class Game {
     const players = [...this.players.values()].map(({ motion: m, ...p }) => {
       const fresh = p.socketId !== null && now - p.lastAimAt <= this.opts.aimTimeoutMs && p.aimAt !== null;
       return {
-      id: p.id, name: p.name, color: p.color, skin: p.skin,
+      id: p.id, name: p.name, color: p.color, skin: p.skin, stunned: this.match.isStunned(p.id, now),
       x: m.pos.x / WORLD_W, y: m.pos.y / WORLD_H, vx: m.vel.x / WORLD_W, vy: m.vel.y / WORLD_H,
       conf: p.socketId === null || now - p.lastAimAt > this.opts.aimTimeoutMs ? 0 : p.conf,
       leave: Math.min(1, p.leaveT / LEAVE.seconds),
