@@ -45,6 +45,6 @@ Prompts: `Parts/PlayerMovement/meshy-prompts.md`.
 ## presentation/
 | File | What |
 |---|---|
-| `Lumora-Portal-to-the-Multiverse.pptx` | The pitch on the CrossTechXperience template (21 slides, speaker notes with timings). |
+| `Lumora-Portal-to-the-Multiverse.pptx` | The pitch on the CrossTechXperience template (23 slides incl. the user journey map by Razia and Sofiia, speaker notes with timings). |
 
 Not stored here: the 3D files (FBX / textured zips, 46-75 MB each). Keep those locally or use Git LFS.
