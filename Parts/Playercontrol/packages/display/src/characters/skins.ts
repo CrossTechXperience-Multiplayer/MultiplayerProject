@@ -1,26 +1,14 @@
 import type Phaser from 'phaser';
+import { SKINS } from '@playercontrol/shared';
 
 /**
  * 2D character sprites in packages/display/public/sprites/ (from Parts/PlayerMovement). Make one with
  *   python Parts/PlayerMovement/tools/cutout.py <meshy-image.png> <id> [neckY crotchY]
- * then add it here. Give neckY + crotchY (rows in the input image) to also cut a
- * rig (head / body / two legs), and set rig: true: those characters really walk.
- * Players get a skin picked from their id (skinFor).
+ * then add it to SKINS in packages/shared/src/skins.ts (the phone shows it in the picker).
+ * Give neckY + crotchY (rows in the input image) to also cut a rig (head / body / two legs),
+ * and set rig: true: those characters really walk.
+ * Each player's skin comes from the server (PlayerState.skin: picked on the phone, or a default).
  */
-export interface Skin {
-  id: string;
-  rig: boolean;
-}
-
-export const SKINS: Skin[] = [{ id: 'heroes', rig: true }];
-
-/** Stable skin for a player id, so a player keeps the same look after a reconnect. */
-export function skinFor(playerId: string): string | undefined {
-  if (!SKINS.length) return undefined;
-  let h = 0;
-  for (const c of playerId) h = (h * 31 + c.charCodeAt(0)) | 0;
-  return SKINS[Math.abs(h) % SKINS.length]!.id;
-}
 
 export const RIG_PARTS = ['legL', 'legR', 'body', 'head'] as const; // back to front
 export type RigPart = (typeof RIG_PARTS)[number];

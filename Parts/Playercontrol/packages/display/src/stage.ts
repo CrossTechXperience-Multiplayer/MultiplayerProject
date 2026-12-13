@@ -1,16 +1,17 @@
 import Phaser from 'phaser';
-import { WORLD_H, WORLD_W, type HighscoresMsg, type MatchState, type PlayerState, type PopMsg } from '@playercontrol/shared';
+import { WORLD_H, WORLD_W, type FxMsg, type HighscoresMsg, type MatchState, type PlayerState, type PopMsg } from '@playercontrol/shared';
 import { CharacterView } from './characters/CharacterView.ts';
-import { preloadSkins, skinFor } from './characters/skins.ts';
+import { preloadSkins } from './characters/skins.ts';
 import { GameView } from './gameView.ts';
 import { HighscoreView } from './highscoreView.ts';
 import { LeaveView } from './leaveView.ts';
 import { PointerView } from './pointerView.ts';
+import { HazardView, preloadHazards } from './hazardView.ts';
 import { preloadWorlds } from './worldView.ts';
 import { preloadBalloons } from './balloonView.ts';
 
 /** What the stage reads each frame (from main.ts). */
-export type StageFeed = { players: () => PlayerState[]; match: () => MatchState | null; takePops: () => PopMsg[]; takeHighscores: () => HighscoresMsg | null };
+export type StageFeed = { players: () => PlayerState[]; match: () => MatchState | null; takePops: () => PopMsg[]; takeHighscores: () => HighscoresMsg | null; takeFx: () => FxMsg[] };
 
 /**
  * The play area: floor + one walking character per player, plus the match (GameView: portals, balloons, scores). Positions come from the server
@@ -22,6 +23,7 @@ export class StageScene extends Phaser.Scene {
   private highscores!: HighscoreView;
   private leave!: LeaveView;
   private pointers!: PointerView;
+  private hazards!: HazardView;
 
   constructor(private feed: StageFeed) {
     super('stage');
@@ -31,6 +33,7 @@ export class StageScene extends Phaser.Scene {
     preloadSkins(this);
     preloadWorlds(this);
     preloadBalloons(this);
+    preloadHazards(this);
   }
 
   create(): void {
@@ -44,6 +47,7 @@ export class StageScene extends Phaser.Scene {
     this.highscores = new HighscoreView(this);
     this.leave = new LeaveView(this);
     this.pointers = new PointerView(this);
+    this.hazards = new HazardView(this);
   }
 
   update(_time: number, deltaMs: number): void {
@@ -52,12 +56,15 @@ export class StageScene extends Phaser.Scene {
     this.matchView.update(this.feed.match(), dt);
     for (const pop of this.feed.takePops()) this.matchView.pop(pop);
     const crowned = new Set(this.feed.match()?.crowned ?? []);
+    const players = this.feed.players();
+    this.hazards.update(this.feed.match(), players, dt, now);
+    for (const fx of this.feed.takeFx()) this.hazards.fx(fx);
     const seen = new Set<string>();
-    for (const p of this.feed.players()) {
+    for (const p of players) {
       seen.add(p.id);
       let view = this.views.get(p.id);
       if (!view) {
-        view = new CharacterView(this, parseInt(p.color.slice(1), 16), p.name, skinFor(p.id));
+        view = new CharacterView(this, parseInt(p.color.slice(1), 16), p.name, p.skin);
         view.root.setScale(0);
         this.tweens.add({ targets: view.root, scale: 1, duration: 450, ease: 'Back.Out' });
         this.views.set(p.id, view);
@@ -68,6 +75,8 @@ export class StageScene extends Phaser.Scene {
         now,
       );
       view.setCrown(crowned.has(p.id));
+      // stunned by a hazard: blink
+      view.root.setAlpha(p.stunned && Math.floor(now / 90) % 2 === 0 ? 0.35 : 1);
     }
     const board = this.feed.takeHighscores();
     if (board) this.highscores.setBoard(board);

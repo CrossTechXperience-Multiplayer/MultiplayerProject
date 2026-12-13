@@ -4,8 +4,11 @@ export type JoinMsg = {
   name: string;
   /** Previous player id, to reclaim the player after a reconnect. */ rejoinId?: string;
   /** Signed token from Parts/PlayerPortal (`?portal=` on the phone URL): puts this player's rounds on the leaderboard. */ portal?: string;
+  /** Character on the phone's wheel (an id from SKINS). Missing or unknown = a free one. */ skin?: string;
+  /** true = the player chose it with the arrows; false = the random default the phone showed (swapped for a free one if taken). */
+  skinPicked?: boolean;
 };
-export type JoinedMsg = { id: string; color: string; name: string };
+export type JoinedMsg = { id: string; color: string; name: string; skin: string };
 export type JoinErrorMsg = { reason: string };
 /** Aim point in map space. conf 0..1 (visible markers / 4). t = phone time in ms. */
 export type AimMsg = { x: number; y: number; conf: number; t: number };
@@ -15,7 +18,7 @@ export type AimMsg = { x: number; y: number; conf: number; t: number };
  * leave = 0..1, how far the leave-field timer has run (0 = not on it).
  * ax, ay = where the phone points right now (map space, raw aim, not the walk target), null while it has no fresh aim.
  */
-export type PlayerState = { id: string; name: string; color: string; x: number; y: number; vx: number; vy: number; conf: number; leave: number; ax: number | null; ay: number | null };
+export type PlayerState = { id: string; name: string; color: string; skin: string; /** hit by a hazard, can't move */ stunned: boolean; x: number; y: number; vx: number; vy: number; conf: number; leave: number; ax: number | null; ay: number | null };
 /** Game phases: lobby (vote) -> intro -> countdown -> play (balloons) -> results -> lobby. */
 export type Phase = 'lobby' | 'intro' | 'countdown' | 'play' | 'results';
 export type WorldInfo = { id: string; name: string; tagline: string; color: string };
@@ -25,6 +28,15 @@ export type PortalState = { world: WorldInfo; x: number; y: number; rx: number; 
 export type BalloonState = { id: number; x: number; y: number; r: number; kind: 'normal' | 'gold'; color: string; points: number };
 /** A prop in a world: characters walk around its round footprint. */
 export type PropState = { kind: 'bush'; x: number; y: number; r: number };
+/** A fire rune on the floor (hazard). x, y = centre, r = danger radius in map heights; progress = 0..1 through its phase. */
+export type RuneState = { id: number; x: number; y: number; r: number; phase: 'dark' | 'warn' | 'fire'; progress: number };
+/** A dropped gold coin (lost points) anyone can pick up. fromX/fromY = where it flew out from. ageS = seconds since dropped. */
+export type CoinState = { id: number; x: number; y: number; fromX: number; fromY: number; ageS: number; lifeS: number };
+/** One-off effects for the display (sent reliably). x, y in map space. */
+export type FxMsg =
+  | { kind: 'hit'; playerId: string; lost: number; x: number; y: number }
+  | { kind: 'coin'; playerId: string; x: number; y: number }
+  | { kind: 'ignite'; x: number; y: number };
 export type RoundScore = { playerId: string; name: string; color: string; points: number };
 /** Totals across all rounds since the server started (leaderboard comes later). */
 export type TotalScore = { playerId: string; name: string; color: string; total: number; pops: number; gold: number; rounds: number; wins: number; best: number };
@@ -38,6 +50,9 @@ export type MatchState = {
   balloons: BalloonState[];
   /** Props of the world being played (bushes, round obstacles). x, y = footprint centre, r = footprint radius in map heights. */
   props: PropState[];
+  /** Hazards of the world being played (play phase only). */
+  runes: RuneState[];
+  coins: CoinState[];
   /** This round, best first (play and results). */
   scores: RoundScore[];
   totals: TotalScore[];
@@ -59,14 +74,18 @@ export type HighscoreRow = { rank: number; name: string; points: number; playerI
 export type HighscoresMsg = { title: string; source: 'portal' | 'local'; rows: HighscoreRow[] };
 
 /** leaving = whole seconds until this player leaves (standing on the leave field), else null. */
+/** What a phone should feel (vibration). `stun` = hit by a fire rune. */
+export type FeelKind = 'pop' | 'gold' | 'crown' | 'uncrown' | 'stun';
+export type FeelMsg = { kind: FeelKind };
+
 export type StatusMsg = { phase: Phase; timeLeft: number | null; world: string | null; points: number; total: number; rank: number | null; players: number; leaving: number | null };
 
 export type ClientToServer = {
   join: (msg: JoinMsg) => void;
   aim: (msg: AimMsg) => void;
   joinDisplay: () => void;
-  /** Round-trip time probe: server acks immediately. */
-  rtt: (ack: () => void) => void;
+  /** Round-trip time probe: server acks immediately. `lastMs` = the phone's previous ping (null at first), logged by the server when slow. */
+  rtt: (lastMs: number | null, ack: () => void) => void;
 };
 
 export type ServerToClient = {
@@ -74,11 +93,14 @@ export type ServerToClient = {
   joinError: (msg: JoinErrorMsg) => void;
   state: (msg: StateMsg) => void;
   pop: (msg: PopMsg) => void;
+  fx: (msg: FxMsg) => void;
   status: (msg: StatusMsg) => void;
   /** To the display: on join and whenever the board changes. */
   highscores: (msg: HighscoresMsg) => void;
   /** To a phone whose player stood on the leave field long enough: it is out of the game (the server then disconnects it). */
   left: () => void;
+  /** To one phone: something happened to its player that it should feel (vibration). */
+  feel: (msg: FeelMsg) => void;
 };
 
 /** Runtime settings served at GET /api/config. */
@@ -97,7 +119,8 @@ export type ClientConfig = {
    */
   zoom: { roi: boolean; camera: boolean; target: number; max: number; roiMargin: number };
   /** Gyro bridging: keep the aim moving from the gyroscope for at most maxMs after markers are lost. 0 = off. */
-  gyro: { maxMs: number };
+  /** first = gyro-first aim (gyro moves the aim at once, camera corrects); latencyMs = starting camera delay (re-learned while playing). */
+  gyro: { maxMs: number; first: boolean; latencyMs: number };
   /** URL for the QR code; empty = display's own origin. */
   publicUrl: string;
   /** Leaderboard page (Parts/PlayerPortal) for the phone's link; empty = no link. */

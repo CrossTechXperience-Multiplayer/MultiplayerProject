@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import QRCode from 'qrcode';
 import { io, type Socket } from 'socket.io-client';
-import { WORLD_H, WORLD_W, type ClientConfig, type ClientToServer, type HighscoresMsg, type MatchState, type PlayerState, type PopMsg, type ServerToClient } from '@playercontrol/shared';
+import { WORLD_H, WORLD_W, type ClientConfig, type ClientToServer, type FxMsg, type HighscoresMsg, type MatchState, type PlayerState, type PopMsg, type ServerToClient } from '@playercontrol/shared';
 import { Interpolator } from './interp.ts';
 import { drawGrid, drawMarkers, drawTargets, mapRect, targetError } from './render.ts';
 import { StageScene } from './stage.ts';
@@ -29,7 +29,7 @@ addEventListener('resize', sizeQr);
 document.getElementById('url')!.textContent = joinUrl;
 
 const interp = new Interpolator(cfg.interpDelayMs);
-const socket: Socket<ServerToClient, ClientToServer> = io();
+const socket: Socket<ServerToClient, ClientToServer> = io({ transports: ['websocket'] }); // server is WebSocket-only
 let states = 0, stateRate = 0;
 socket.on('connect', () => socket.emit('joinDisplay'));
 let match: MatchState | null = null; // newest, not interpolated (timers and lists only)
@@ -38,6 +38,8 @@ socket.on('state', (msg) => { interp.push(msg, Date.now()); match = msg.match; s
 socket.on('pop', (msg) => pops.push(msg));
 let highscores: HighscoresMsg | null = null; // newest board, handed to the stage once
 socket.on('highscores', (msg) => { highscores = msg; });
+const fxs: FxMsg[] = [];
+socket.on('fx', (msg) => fxs.push(msg));
 setInterval(() => { stateRate = states; states = 0; }, 1000);
 
 /** Interpolated server state, sampled once per animation frame and shared by the stage and the overlay. */
@@ -52,7 +54,7 @@ new Phaser.Game({
   height: WORLD_H,
   banner: false,
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [new StageScene({ players: () => players, match: () => match, takePops: () => pops.splice(0), takeHighscores: () => { const h = highscores; highscores = null; return h; } })],
+  scene: [new StageScene({ players: () => players, match: () => match, takePops: () => pops.splice(0), takeHighscores: () => { const h = highscores; highscores = null; return h; }, takeFx: () => fxs.splice(0) })],
 });
 
 /** Overlay canvas: markers (always on top, crisp at device resolution), grid, targets. Keys: f fullscreen, q QR, g grid, t accuracy targets, d debug info. */

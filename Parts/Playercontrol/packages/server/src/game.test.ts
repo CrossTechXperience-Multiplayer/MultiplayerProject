@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEAVE, MARKER_KEEPOUT, MOTION, WALK_BOUNDS, WORLD_H, WORLD_W, onLeaveField, type JoinedMsg } from '@playercontrol/shared';
+import { LEAVE, MARKER_KEEPOUT, MOTION, WALK_BOUNDS, WORLD_H, WORLD_W, onLeaveField, SKINS, type JoinedMsg } from '@playercontrol/shared';
 import { MATCH } from './match/match.ts';
 import { VOTE } from './match/lobby.ts';
 import { Game, sanitizeName } from './game.ts';
@@ -128,5 +128,70 @@ describe('leave field', () => {
     t = walk(g, 0.5, 0.7, 4, t);
     expect(g.snapshot(t).players[0]!.leave).toBe(0);
     expect(g.statusFor('a')!.leaving).toBeNull();
+  });
+
+  it('gives the first 10 players 10 different default colours', () => {
+    const g = new Game(opts);
+    const skins = new Set<string>();
+    for (let i = 0; i < 10; i++) skins.add((g.join(`s${i}`, { name: `P${i}` }, 0) as JoinedMsg).skin);
+    expect(skins.size).toBe(10);
+    expect([...skins].every((id) => SKINS.some((s) => s.id === id))).toBe(true);
+  });
+
+  it('swaps a taken random default for a free colour, but keeps a skin the player chose', () => {
+    const g = new Game(opts);
+    g.join('a', { name: 'A', skin: 'hero-red', skinPicked: true }, 0);
+    const kept = g.join('b', { name: 'B', skin: 'hero-red', skinPicked: false }, 0) as JoinedMsg;
+    expect(kept.skin).not.toBe('hero-red'); // only the default: swapped
+    const chosen = g.join('c', { name: 'C', skin: 'hero-red', skinPicked: true }, 0) as JoinedMsg;
+    expect(chosen.skin).toBe('hero-red'); // a real choice is kept even if someone has it
+  });
+
+  it('uses the character picked on the phone, falls back for unknown ones, keeps it on rejoin', () => {
+    SKINS.push({ id: 'test-a', name: 'A', rig: false }, { id: 'test-b', name: 'B', rig: false });
+    try {
+      const g = new Game(opts);
+      const picked = g.join('a', { name: 'A', skin: 'test-b' }, 0) as JoinedMsg;
+      expect(picked.skin).toBe('test-b');
+      expect(g.snapshot(0).players[0]!.skin).toBe('test-b');
+
+      const unknown = g.join('b', { name: 'B', skin: 'nope' }, 0) as JoinedMsg;
+      expect(SKINS.map((s) => s.id)).toContain(unknown.skin);
+
+      g.disconnect('a', 0);
+      expect((g.join('c', { name: 'A', rejoinId: picked.id }, 1000) as JoinedMsg).skin).toBe('test-b');
+    } finally {
+      SKINS.splice(SKINS.length - 2, 2);
+    }
+  });
+});
+
+describe('feel (phone vibration)', () => {
+  it('goes only to the player\'s own connected phone', () => {
+    const g = new Game(opts);
+    const a = g.join('sa', { name: 'A' }, 0) as JoinedMsg;
+    const b = g.join('sb', { name: 'B' }, 0) as JoinedMsg;
+    g.feel(a.id, 'gold');
+    g.disconnect('sb', 0);
+    g.feel(b.id, 'pop'); // disconnected: dropped
+    expect(g.takeFeels()).toEqual([{ socketId: 'sa', kind: 'gold' }]);
+    expect(g.takeFeels()).toEqual([]);
+  });
+
+  it('tells phones when they gain or lose the crown', () => {
+    const g = new Game(opts);
+    const a = g.join('sa', { name: 'A' }, 0) as JoinedMsg;
+    const b = g.join('sb', { name: 'B' }, 0) as JoinedMsg;
+    (g.match as unknown as { crowned: string[] }).crowned = [b.id];
+    g.crownFeels(new Set([a.id]));
+    expect(g.takeFeels()).toEqual([{ socketId: 'sb', kind: 'crown' }, { socketId: 'sa', kind: 'uncrown' }]);
+  });
+
+  it('buzzes stun on the phone of a player hit by a fire rune', () => {
+    const g = new Game(opts);
+    const a = g.join('sa', { name: 'A' }, 0) as JoinedMsg;
+    (g.match as unknown as { takeFx: () => unknown[] }).takeFx = () => [{ kind: 'hit', playerId: a.id, lost: 2, x: 0, y: 0 }, { kind: 'ignite', x: 0, y: 0 }];
+    expect(g.takeFx()).toHaveLength(2);
+    expect(g.takeFeels()).toEqual([{ socketId: 'sa', kind: 'stun' }]);
   });
 });

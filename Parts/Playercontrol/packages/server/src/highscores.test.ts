@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Highscores, parsePeriod, portalRows } from './highscores.ts';
 import type { RoundResult } from './match/scoreboard.ts';
@@ -24,12 +27,12 @@ describe('highscores', () => {
     expect(out[0]!.playerId).toBeNull();
   });
 
-  it('without a portal: best round per player today, connected players marked, zeros left out', () => {
+  it('without a portal: best round per player, connected players marked, zeros left out', () => {
     const h = new Highscores({ ...opts, url: '' });
     h.recordRound(round(1, [['a', 'Ann', 5], ['b', 'Bo', 9], ['c', 'Cy', 0]]));
     h.recordRound(round(2, [['a', 'Ann', 12], ['b', 'Bo', 3]]));
     const msg = h.message([{ id: 'a', name: 'Ann', portalId: null }]);
-    expect(msg).toEqual({ title: 'Today', source: 'local', rows: [
+    expect(msg).toEqual({ title: 'Best scores', source: 'local', rows: [
       { rank: 1, name: 'Ann', points: 12, playerId: 'a' },
       { rank: 2, name: 'Bo', points: 9, playerId: null },
     ] });
@@ -70,5 +73,25 @@ describe('highscores', () => {
     const h = new Highscores(opts, okJson({ error: 'nope' }), () => {});
     await h.refresh();
     expect(h.message([]).source).toBe('local');
+  });
+
+  it('saves the local board to its file and reads it back after a restart', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'hs-')), 'sub', 'highscores.json');
+    const a = new Highscores({ ...opts, url: '', file }, fetch, () => {});
+    a.recordRound(round(1, [['a', 'Ann', 7], ['b', 'Bo', 4]]));
+    a.recordRound(round(2, [['a', 'Ann', 3]])); // not better: nothing changes
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toHaveLength(2);
+    const b = new Highscores({ ...opts, url: '', file }, fetch, () => {}); // "restart"
+    expect(b.message([]).rows.map((r) => [r.name, r.points])).toEqual([['Ann', 7], ['Bo', 4]]);
+  });
+
+  it('starts empty on a missing or broken file, without crashing', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hs-'));
+    const logs: string[] = [];
+    expect(new Highscores({ ...opts, url: '', file: join(dir, 'none.json') }, fetch, (m) => logs.push(m)).message([]).rows).toEqual([]);
+    expect(logs).toEqual([]); // missing = normal first start
+    writeFileSync(join(dir, 'bad.json'), '{oops');
+    expect(new Highscores({ ...opts, url: '', file: join(dir, 'bad.json') }, fetch, (m) => logs.push(m)).message([]).rows).toEqual([]);
+    expect(logs[0]).toMatch(/could not read/);
   });
 });

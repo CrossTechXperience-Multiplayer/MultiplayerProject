@@ -6,9 +6,11 @@ services:
       - "${HOST_PORT:-8443}:${PORT:-8443}"
     volumes:
       - certs:/app/certs   # keeps the self-signed cert, so phones accept it only once
+      - data:/app/data     # keeps the local highscore board across restarts and rebuilds
     restart: unless-stopped
     extra_hosts:
       - "host.docker.internal:host-gateway"   # lets LEADERBOARD_URL reach a portal running on the host
 
 volumes:
   certs:
+  data:

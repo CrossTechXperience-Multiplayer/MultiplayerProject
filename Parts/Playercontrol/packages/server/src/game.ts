@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
-  LEAVE, MARKER_KEEPOUT, PlayerMotion, onLeaveField, WALK_BOUNDS, WORLD_H, WORLD_W, separation,
-  type AimMsg, type JoinErrorMsg, type JoinMsg, type JoinedMsg, type MotionParams, type PopMsg, type StateMsg, type StatusMsg,
+  LEAVE, MARKER_KEEPOUT, PlayerMotion, onLeaveField, WALK_BOUNDS, WORLD_H, WORLD_W, freeSkin, isSkin, separation,
+  type AimMsg, type FeelKind, type FxMsg, type JoinErrorMsg, type JoinMsg, type JoinedMsg, type MotionParams, type PopMsg, type StateMsg, type StatusMsg,
 } from '@playercontrol/shared';
 import { MATCH, Match } from './match/match.ts';
 import type { RoundResult } from './match/scoreboard.ts';
@@ -21,7 +21,7 @@ export const PALETTE = [
 ];
 
 type Player = {
-  id: string; name: string; color: string; conf: number;
+  id: string; name: string; color: string; skin: string; conf: number;
   motion: PlayerMotion; lastAimAt: number; socketId: string | null; leftAt: number | null;
   /** Player id in Parts/PlayerPortal, from a verified join token; null = not on the leaderboard. */
   portalId: string | null;
@@ -49,8 +49,9 @@ export class Game {
   private bySocket = new Map<string, string>();
   private pops: PopMsg[] = [];
   private leftSockets: string[] = [];
+  private feels: { socketId: string; kind: FeelKind }[] = [];
 
-  constructor(private opts: GameOptions, rnd: () => number = Math.random) {
+  constructor(private opts: GameOptions, private rnd: () => number = Math.random) {
     this.match = new Match(rnd);
     this.match.onRoundEnd = (result) => {
       const ids = new Map([...this.players.values()].flatMap((p) => (p.portalId ? [[p.id, p.portalId] as const] : [])));
@@ -65,6 +66,7 @@ export class Game {
 
     const old = typeof msg.rejoinId === 'string' ? this.players.get(msg.rejoinId) : undefined;
     if (old && old.socketId === null) {
+      if (isSkin(msg.skin)) old.skin = msg.skin; // keeps its character unless the phone picked another one
       old.socketId = socketId;
       old.leftAt = null;
       old.portalId ??= this.opts.verifyPortal?.(msg.portal, now) ?? null;
@@ -74,9 +76,11 @@ export class Game {
 
     if (this.players.size >= this.opts.maxPlayers) return { reason: `Game is full (${this.opts.maxPlayers} players)` };
     const used = new Set([...this.players.values()].map((p) => p.color));
+    const id = randomUUID();
     const p: Player = {
-      id: randomUUID(),
+      id,
       name: this.uniqueName(sanitizeName(msg.name)),
+      skin: this.skinForJoin(msg),
       color: PALETTE.find((c) => !used.has(c)) ?? PALETTE[this.players.size % PALETTE.length]!,
       conf: 0,
       motion: Object.assign(new PlayerMotion(MATCH.spawn.x + (this.players.size % 5 - 2) * 40, MATCH.spawn.y, this.opts.motion), { keepout: MARKER_KEEPOUT }),
@@ -95,9 +99,10 @@ export class Game {
     const p = this.playerOf(socketId);
     if (!p || !msg || !isNum(msg.x) || !isNum(msg.y)) return false;
     p.aimAt = { x: clamp01(msg.x), y: clamp01(msg.y) };
+    p.lastAimAt = now;
+    if (this.match.isStunned(p.id, now)) return true; // stunned by a hazard: aim ignored for now
     p.motion.setTarget(p.aimAt.x * WORLD_W, p.aimAt.y * WORLD_H);
     p.conf = isNum(msg.conf) ? clamp01(msg.conf) : 0;
-    p.lastAimAt = now;
     return true;
   }
 
@@ -117,15 +122,37 @@ export class Game {
     for (const p of this.players.values()) {
       if (p.leftAt !== null && now - p.leftAt > this.opts.graceMs) { this.players.delete(p.id); this.match.removePlayer(p.id); }
       else if (now - p.lastAimAt > this.opts.aimTimeoutMs) p.motion.halt(); // stale aim: stop here
+      if (this.match.isStunned(p.id, now)) p.motion.halt(); // stunned: stand still
     }
     const all = [...this.players.values()].map((p) => p.motion);
     const props = this.match.props();
     for (const m of all) { m.obstacles = props; m.update(dt, separation(m, all), WALK_BOUNDS); }
     this.leaveField(dt);
     const players = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, motion: p.motion, active: p.socketId !== null }));
+    const crownedBefore = new Set(this.match.crownedIds());
     for (const ev of this.match.step(dt, now, players)) {
       this.pops.push({ balloonId: ev.balloonId, playerId: ev.playerId, kind: ev.kind, color: ev.color, points: ev.points, x: ev.at.x / WORLD_W, y: ev.at.y / WORLD_H });
+      this.feel(ev.playerId, ev.kind === 'gold' ? 'gold' : 'pop');
     }
+    this.crownFeels(crownedBefore);
+  }
+
+  /** Queue a vibration for this player's phone (if connected). */
+  feel(playerId: string, kind: FeelKind): void {
+    const socketId = this.players.get(playerId)?.socketId;
+    if (socketId) this.feels.push({ socketId, kind });
+  }
+
+  /** Crown gained or lost since `before`: tell those phones. Call after anything that may change the crown. */
+  crownFeels(before: ReadonlySet<string>): void {
+    const now = new Set(this.match.crownedIds());
+    for (const id of now) if (!before.has(id)) this.feel(id, 'crown');
+    for (const id of before) if (!now.has(id)) this.feel(id, 'uncrown');
+  }
+
+  /** Vibrations since the last call: emit `feel` to each socket. */
+  takeFeels(): { socketId: string; kind: FeelKind }[] {
+    return this.feels.splice(0);
   }
 
   /** Lobby only: connected players standing on the leave field for LEAVE.seconds leave the game for good. */
@@ -144,6 +171,13 @@ export class Game {
   /** Sockets whose player left via the leave field since the last call (tell them, then disconnect). */
   takeLeft(): string[] {
     return this.leftSockets.splice(0);
+  }
+
+  /** Hazard effects since the last call (for the display). A player hit by a fire rune also gets a `stun` buzz. */
+  takeFx(): FxMsg[] {
+    const fx = this.match.takeFx();
+    for (const f of fx) if (f.kind === 'hit') this.feel(f.playerId, 'stun');
+    return fx;
   }
 
   /** Pops since the last call (for the display's effect). */
@@ -172,7 +206,7 @@ export class Game {
     const players = [...this.players.values()].map(({ motion: m, ...p }) => {
       const fresh = p.socketId !== null && now - p.lastAimAt <= this.opts.aimTimeoutMs && p.aimAt !== null;
       return {
-      id: p.id, name: p.name, color: p.color,
+      id: p.id, name: p.name, color: p.color, skin: p.skin, stunned: this.match.isStunned(p.id, now),
       x: m.pos.x / WORLD_W, y: m.pos.y / WORLD_H, vx: m.vel.x / WORLD_W, vy: m.vel.y / WORLD_H,
       conf: p.socketId === null || now - p.lastAimAt > this.opts.aimTimeoutMs ? 0 : p.conf,
       leave: Math.min(1, p.leaveT / LEAVE.seconds),
@@ -182,12 +216,25 @@ export class Game {
     return { t: now, players, match: this.match.state() };
   }
 
-  private playerOf(socketId: string): Player | undefined {
+  /** The player on this socket, if any. */
+  playerOf(socketId: string): Player | undefined {
     const id = this.bySocket.get(socketId);
     return id ? this.players.get(id) : undefined;
   }
 
-  private joined(p: Player): JoinedMsg { return { id: p.id, color: p.color, name: p.name }; }
+  /** Skins worn by players in the game right now. */
+  usedSkins(): Set<string> {
+    return new Set([...this.players.values()].map((p) => p.skin));
+  }
+
+  /** The skin a new player gets: their pick, or a free colour when they kept the random default and it's taken. */
+  private skinForJoin(msg: Partial<JoinMsg>): string {
+    const used = this.usedSkins();
+    if (isSkin(msg.skin) && (msg.skinPicked || !used.has(msg.skin))) return msg.skin;
+    return freeSkin(used, this.rnd);
+  }
+
+  private joined(p: Player): JoinedMsg { return { id: p.id, color: p.color, name: p.name, skin: p.skin }; }
 
   private uniqueName(name: string): string {
     const taken = new Set([...this.players.values()].map((p) => p.name));

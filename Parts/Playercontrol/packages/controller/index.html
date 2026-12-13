@@ -9,6 +9,16 @@
   <form id="join">
     <h1>Aim to move</h1>
     <input id="name" maxlength="16" placeholder="Your name" autocomplete="nickname" required />
+    <p class="pick">Choose your character</p>
+    <div id="wheel" role="group" aria-label="Choose your character">
+      <button id="skinPrev" type="button" aria-label="Previous character">&#8249;</button>
+      <div id="skinView" aria-live="polite">
+        <div id="skinStage"><img id="skinImg" alt="" /></div>
+        <span id="skinName"></span>
+        <span id="skinCount"></span>
+      </div>
+      <button id="skinNext" type="button" aria-label="Next character">&#8250;</button>
+    </div>
     <button>Join</button>
     <p id="error"></p>
   </form>
@@ -19,11 +29,16 @@
     <div id="status"><span id="chip"></span><span id="who"></span><span id="conn"></span></div>
     <div id="game"></div>
     <a id="board" target="_blank" rel="noopener" hidden>Leaderboard</a>
+    <!-- Covers the camera view while playing so people look at the big screen. The camera keeps running underneath. Debug shows the view again. -->
+    <div id="dark"><p class="big" id="darkHint">Look at the big screen 👀</p><p><span id="darkChip"></span> <span id="darkName"></span></p><p id="darkNote"></p></div>
     <button id="debugToggle">Debug</button>
     <div id="debug" hidden>
       <pre id="stats"></pre>
       <label>min cutoff <input id="minCutoff" type="range" min="0.05" max="5" step="0.05" /> <span></span></label>
       <label>beta <input id="beta" type="range" min="0" max="50" step="0.5" /> <span></span></label>
+      <label><input id="haptics" type="checkbox" checked /> vibration</label>
+      <label><input id="gyroFirst" type="checkbox" /> gyro first</label>
+      <label>camera delay <input id="camLatency" type="range" min="0" max="150" step="5" /> <span></span> <input id="autoLatency" type="checkbox" checked /> auto</label>
       <label><input id="zoomRoi" type="checkbox" /> detection zoom</label>
       <label id="zoomCamRow"><input id="zoomCam" type="checkbox" /> camera zoom</label>
       <label id="exposureRow" hidden>exposure EV <input id="exposure" type="range" step="0.1" /> <span></span></label>

@@ -1,8 +1,9 @@
 import {
   MARKER_KEEPOUT, WALK_BOUNDS, WORLD_H, WORLD_W,
-  type MatchState, type Phase, type PlayerMotion, type RoundScore, type StatusMsg, type WorldInfo,
+  type FxMsg, type MatchState, type Phase, type PlayerMotion, type RoundScore, type StatusMsg, type WorldInfo,
 } from '@playercontrol/shared';
 import { BALLOON, BalloonRound, type PopEvent } from './balloons.ts';
+import { FIRE, FireRunes, runePhase, runeProgress } from './fireRunes.ts';
 import { LAYOUTS, type Prop } from './layouts.ts';
 import { PAD, VoteRound } from './lobby.ts';
 import { Scoreboard, type RoundResult } from './scoreboard.ts';
@@ -35,6 +36,9 @@ export class Match {
   private left = 0; // seconds left in timed phases
   private vote: VoteRound;
   private round: BalloonRound | null = null;
+  private fire: FireRunes | null = null;
+  private stunnedUntil = new Map<string, number>();
+  private fx: FxMsg[] = [];
   private world: WorldInfo | null = null;
   /** Called after every finished round (after the in-memory scoreboard), e.g. to send it to the leaderboard. */
   onRoundEnd: ((result: RoundResult) => void) | null = null;
@@ -72,11 +76,17 @@ export class Match {
           this.round = new BalloonRound({ bounds: WALK_BOUNDS, keepout: MARKER_KEEPOUT, obstacles: this.props() }, this.rnd);
           this.round.start(now, this.roundPlayers(active));
           this.startedAt = now;
+          const hazards = this.world ? (LAYOUTS[this.world.id]?.hazards ?? []) : [];
+          this.fire = hazards.includes('fire')
+            ? new FireRunes({ bounds: WALK_BOUNDS, keepout: MARKER_KEEPOUT, obstacles: this.props() }, BALLOON.roundSeconds, this.rnd)
+            : null;
+          this.fire?.start(now);
           this.enter('play', BALLOON.roundSeconds);
         }
         return [];
       case 'play': {
         const pops = this.round!.update(now, this.roundPlayers(active));
+        if (this.fire) this.stepFire(dt, now, active);
         if ((this.left -= dt) <= 0) this.endRound();
         return pops;
       }
@@ -94,6 +104,35 @@ export class Match {
     return this.phase === 'lobby' || !this.world ? [] : (LAYOUTS[this.world.id]?.props ?? []);
   }
 
+  /** Hit by a hazard: the character can't move (aim is ignored) until then. */
+  isStunned(playerId: string, now: number): boolean {
+    return (this.stunnedUntil.get(playerId) ?? 0) > now;
+  }
+
+  /** One-off effects since the last call (for the display). */
+  takeFx(): FxMsg[] {
+    return this.fx.splice(0);
+  }
+
+  private stepFire(dt: number, now: number, active: readonly MatchPlayer[]): void {
+    const round = this.round!;
+    const events = this.fire!.update(
+      dt, now, active.map((p) => ({ id: p.id, pos: p.motion.pos })),
+      round.balloons.map((b) => ({ x: b.x, y: b.y + BALLOON.hover })), // the floor spot under each balloon
+      (id) => round.scores.get(id) ?? 0, (id, d) => round.addPoints(id, d),
+    );
+    for (const e of events) {
+      if (e.kind === 'hit') {
+        this.stunnedUntil.set(e.playerId, e.stunUntilMs);
+        this.fx.push({ kind: 'hit', playerId: e.playerId, lost: e.lost, x: mapX(e.at.x), y: mapY(e.at.y) });
+      } else if (e.kind === 'coin') {
+        this.fx.push({ kind: 'coin', playerId: e.playerId, x: mapX(e.coin.x), y: mapY(e.coin.y) });
+      } else {
+        this.fx.push({ kind: 'ignite', x: mapX(e.rune.x), y: mapY(e.rune.y) });
+      }
+    }
+  }
+
   /** A player is gone for good (grace period over). */
   removePlayer(id: string): void {
     this.scoreboard.remove(id);
@@ -101,6 +140,11 @@ export class Match {
   }
 
   /** Knock a player's crown off (e.g. later: getting hit). Returns whether they had one. */
+  /** Players wearing the crown right now. */
+  crownedIds(): readonly string[] {
+    return this.crowned;
+  }
+
   knockCrown(id: string): boolean {
     const had = this.crowned.includes(id);
     this.crowned = this.crowned.filter((c) => c !== id);
@@ -124,6 +168,15 @@ export class Match {
         ? this.round.balloons.map((b) => ({ id: b.id, x: mapX(b.x), y: mapY(b.y), r: mapY(BALLOON.radius), kind: b.kind, color: b.color, points: b.points }))
         : [],
       props: this.props().map((p) => ({ kind: p.kind, x: mapX(p.x), y: mapY(p.y), r: mapY(p.r) })),
+      runes: this.phase === 'play' && this.fire
+        ? this.fire.runes.map((r) => ({ id: r.id, x: mapX(r.x), y: mapY(r.y), r: mapY(FIRE.radius), phase: runePhase(r), progress: runeProgress(r) }))
+        : [],
+      coins: this.phase === 'play' && this.fire
+        ? this.fire.coins.map((c) => ({
+            id: c.id, x: mapX(c.x), y: mapY(c.y), fromX: mapX(c.from.x), fromY: mapY(c.from.y),
+            ageS: (Date.now() - c.bornMs) / 1000, lifeS: FIRE.coinLifeS,
+          }))
+        : [],
       scores: this.phase === 'play' || this.phase === 'results' ? this.roundScores() : [],
       totals: this.scoreboard.ranking(),
       crowned: [...this.crowned],
@@ -156,6 +209,8 @@ export class Match {
   }
 
   private endRound(): void {
+    this.fire = null;
+    this.stunnedUntil.clear();
     const scores = this.roundScores();
     const result: RoundResult = {
       game: 'balloons', worldId: this.world?.id ?? '', endedAt: Date.now(), startedAt: this.startedAt,

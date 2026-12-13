@@ -4,6 +4,20 @@ html, body { margin: 0; height: 100%; background: #111; color: #eee; font: 16px 
 #join input, #join button { font-size: 20px; padding: 12px; border-radius: 8px; border: 0; }
 #join button { background: #3cb44b; color: #fff; }
 #error { color: #f66; min-height: 1em; }
+/* Character wheel on the join screen: big preview, arrows either side, swipe to flip. */
+#join .pick { margin: 4px 0 -4px; font-size: 15px; opacity: .8; }
+#wheel { display: grid; grid-template-columns: 56px 1fr 56px; align-items: center; gap: 8px; }
+#join #wheel > button { width: 56px; height: 56px; padding: 0; border-radius: 50%; background: #2b2416; color: #d8a84e; font-size: 40px; line-height: 1; border: 2px solid #d8a84e; }
+#join #wheel > button:active { transform: scale(.92); }
+#skinView { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border-radius: 16px; background: #1b1b1b; touch-action: pan-y; user-select: none; }
+#skinStage { width: 100%; height: 170px; overflow: hidden; display: flex; justify-content: center; }
+#skinImg { height: 100%; object-fit: contain; pointer-events: none; }
+#skinName { font-size: 18px; font-weight: 700; color: #f2eee4; }
+#skinCount { font-size: 13px; opacity: .6; }
+#skinImg.slide-r { animation: slide-r .22s ease-out; }
+#skinImg.slide-l { animation: slide-l .22s ease-out; }
+@keyframes slide-r { from { transform: translateX(60%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes slide-l { from { transform: translateX(-60%); opacity: 0; } to { transform: none; opacity: 1; } }
 #play, #video, #overlay { position: fixed; inset: 0; width: 100%; height: 100%; }
 #video { object-fit: cover; }
 #crosshair { position: fixed; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px; border: 3px solid #f33; border-radius: 50%; }
@@ -14,6 +28,15 @@ html, body { margin: 0; height: 100%; background: #111; color: #eee; font: 16px 
 #game { position: fixed; top: calc(env(safe-area-inset-top) + 40px); left: 0; right: 0; padding: 6px calc(12px + env(safe-area-inset-right)) 6px calc(12px + env(safe-area-inset-left)); background: #0006; font-size: 15px; text-align: center; }
 #game:empty { display: none; }
 #board { position: fixed; left: calc(12px + env(safe-area-inset-left)); bottom: calc(12px + env(safe-area-inset-bottom)); padding: 8px 12px; border-radius: 8px; background: #0009; color: #fff; text-decoration: none; }
+#dark { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #000; color: #fff; text-align: center; }
+#dark p { margin: 0; font-size: 18px; opacity: .85; }
+#dark .big { font-size: clamp(24px, 6vw, 40px); font-weight: 700; opacity: 1; }
+#darkChip { display: inline-block; width: 16px; height: 16px; border-radius: 50%; vertical-align: -2px; }
+#darkNote { min-height: 1.3em; font-size: 15px; color: #f99; }
+#dark.lost .big { color: #ffb347; }
+#play.debug #dark { display: none; }
+#debugToggle { z-index: 6; opacity: .4; padding: 4px 8px; font-size: 12px; }
+#play.debug #debugToggle { opacity: 1; }
 #debugToggle { position: fixed; right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); padding: 8px 12px; border-radius: 8px; border: 0; background: #0009; color: #fff; }
 #debug { position: fixed; left: calc(8px + env(safe-area-inset-left)); bottom: calc(56px + env(safe-area-inset-bottom)); max-height: calc(100% - 140px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: auto; padding: 8px; background: #000b; border-radius: 8px; font-size: 13px; }
 #debug pre { margin: 0 0 6px; font: 13px ui-monospace, monospace; }

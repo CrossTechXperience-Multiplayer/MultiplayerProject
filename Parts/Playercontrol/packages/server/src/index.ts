@@ -4,21 +4,26 @@ import { createServer as createHttps } from 'node:https';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
-import type { ClientToServer, ServerToClient } from '@playercontrol/shared';
+import { freeSkin, type ClientToServer, type ServerToClient } from '@playercontrol/shared';
 import { env } from './env.ts';
 import { Game } from './game.ts';
 import { Highscores } from './highscores.ts';
 import { createLeaderboard } from './leaderboard.ts';
+import { SlowPings } from './ping.ts';
 import { loadOrCreateCert } from './tls.ts';
 
 const here = dirname(fileURLToPath(import.meta.url)); // packages/server/dist
 const app = express();
 app.get('/api/config', (_req, res) => { res.json(env.client); });
+// A skin nobody is wearing, so the phone's wheel starts on a free colour.
+app.get('/api/free-skin', (_req, res) => { res.json({ skin: freeSkin(game.usedSkins()) }); });
 app.use('/display', express.static(resolve(here, '../../display/dist')));
 app.use(express.static(resolve(here, '../../controller/dist')));
 
 const server = env.https === 'off' ? createHttp(app) : createHttps(await loadOrCreateCert(env.certDir), app);
-const io = new Server<ClientToServer, ServerToClient>(server);
+// WebSocket only: no slow HTTP long-polling start, and no getting stuck on it on weak Wi-Fi.
+const io = new Server<ClientToServer, ServerToClient>(server, { transports: ['websocket'] });
+const slowPings = new SlowPings(env.pingWarnMs);
 const leaderboard = createLeaderboard(env.leaderboard);
 const highscores = new Highscores(env.leaderboard);
 const game = new Game({
@@ -45,7 +50,12 @@ io.on('connection', (socket) => {
   });
   socket.on('aim', (msg) => { game.aim(socket.id, msg, Date.now()); });
   socket.on('joinDisplay', () => { void socket.join('display'); socket.emit('highscores', highscores.message(game.identities())); });
-  socket.on('rtt', (ack) => { if (typeof ack === 'function') ack(); });
+  socket.on('rtt', (lastMs, ack) => {
+    if (typeof ack === 'function') ack();
+    const p = game.playerOf(socket.id);
+    const line = p && slowPings.report(p.id, p.name, lastMs, Date.now());
+    if (line) console.log(line);
+  });
   socket.on('disconnect', () => { game.disconnect(socket.id, Date.now()); });
 });
 
@@ -57,6 +67,8 @@ setInterval(() => {
   last = now;
   io.to('display').volatile.emit('state', game.snapshot(Date.now()));
   for (const pop of game.takePops()) io.to('display').emit('pop', pop); // reliable: the effect must not be lost
+  for (const fx of game.takeFx()) io.to('display').emit('fx', fx); // before the feels: a hit queues a stun buzz
+  for (const f of game.takeFeels()) io.to(f.socketId).emit('feel', { kind: f.kind });
   for (const id of game.takeLeft()) { // left via the leave field: say goodbye, then drop the socket (no auto-reconnect)
     const s = io.sockets.sockets.get(id);
     s?.emit('left');
