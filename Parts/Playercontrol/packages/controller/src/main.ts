@@ -30,10 +30,13 @@ $<HTMLInputElement>('name').value = localStorage.getItem(NAME_KEY) ?? '';
 // Came from the player portal (Parts/PlayerPortal)? Its signed token puts our rounds on the leaderboard.
 const portal = new URLSearchParams(location.search).get('portal') ?? undefined;
 const portalName = portal ? portalNickname(portal) : '';
+const autoJoinGuest = !!portalName && sessionStorage.getItem('lumora.guestJoin') === portal;
+sessionStorage.removeItem('lumora.guestJoin');
+$('join').hidden = autoJoinGuest;
 if (portalName) {
   $<HTMLInputElement>('name').value = portalName.slice(0, 16);
   $<HTMLInputElement>('name').readOnly = true;
-  $('join').querySelector('button')!.textContent = 'Enable camera & join';
+  $('join').querySelector('button')!.textContent = autoJoinGuest ? 'Retry camera' : 'Enable camera & join';
 }
 if (cfg.leaderboardUrl) {
   const link = $<HTMLAnchorElement>('board');
@@ -54,20 +57,27 @@ function portalNickname(token: string): string {
 }
 
 let joining = false; // one player per phone: ignore further taps while the camera starts or after joining
-$<HTMLFormElement>('join').addEventListener('submit', async (e) => {
+$<HTMLFormElement>('join').addEventListener('submit', (e) => {
   e.preventDefault();
+  void joinGame();
+});
+
+async function joinGame() {
   if (joining) return;
   joining = true;
   const button = $<HTMLFormElement>('join').querySelector('button');
   if (button) button.disabled = true;
   const name = $<HTMLInputElement>('name').value.trim();
   localStorage.setItem(NAME_KEY, name);
-  const motion = requestMotionPermission(); // must start inside the user gesture (iOS)
+  const motion = requestMotionPermission().catch(() => false);
   let camera: Camera;
   try {
     camera = await startCamera(video, cfg.camera);
   } catch (err) {
-    $('error').textContent = `Camera failed: ${(err as Error).message}. Is the page on HTTPS?`;
+    $('join').hidden = false;
+    $('error').textContent = (err as Error).name === 'NotAllowedError'
+      ? 'Allow camera access in your browser settings, then try again.'
+      : `Camera failed: ${(err as Error).message}. Check your camera and HTTPS connection.`;
     joining = false; // let them try again
     if (button) button.disabled = false;
     return;
@@ -80,9 +90,10 @@ $<HTMLFormElement>('join').addEventListener('submit', async (e) => {
   tryLockLandscape();
   void navigator.wakeLock?.request('screen').catch(() => {});
   run(name, camera, gyro);
-});
+}
 
 const CROSSHAIR = { none: '#f33', all: '#3f3', some: '#fd3', gyro: '#39f' };
+if (autoJoinGuest) void joinGame();
 
 function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
   const socket: Socket<ServerToClient, ClientToServer> = io();

@@ -6,7 +6,7 @@ const portal='<div class="portal" aria-hidden="true">'+['c40c51fb22ce5854','f166
 async function api(path,body){const r=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const data=await r.json();if(!r.ok)throw Error(data.error);return data}
 let period='weekly',generation=0;
 let controllerUrl,previewRound;
-async function enterGame(){
+async function enterGame(autoJoinGuest=false){
  if(previewRound){
   await api('simulate',{room:new URLSearchParams(location.search).get('room')||''});
   go('results');
@@ -25,6 +25,7 @@ async function enterGame(){
  for(const [key,value] of new URLSearchParams(location.search))target.searchParams.set(key,value);
  const {gameToken}=await api('me'); // fresh: the guest may have just been created
  if(gameToken)target.searchParams.set('portal',gameToken);
+ if(autoJoinGuest && gameToken && target.origin===location.origin)sessionStorage.setItem('lumora.guestJoin',gameToken);
  location.replace(target.href);
 }
 const go=p=>location.hash=p;
@@ -56,7 +57,7 @@ screen.onsubmit=async e=>{e.preventDefault();const form=e.target,action=form.dat
  const data=Object.fromEntries(new FormData(form));
  const before=['login','register'].includes(action)&&(await api('me')).player?await api('result'):null;
  await api(action,data);
- if(action==='guest'||(action!=='logout'&&!before)){await enterGame();return}
+ if(action==='guest'||(action!=='logout'&&!before)){await enterGame(action==='guest');return}
  const next=action==='logout'?'entry':'saved';if(location.hash==='#'+next)await render();else go(next);
  }catch(e){err.textContent=e.message}finally{button.disabled=false}};
 window.onhashchange=render;render();

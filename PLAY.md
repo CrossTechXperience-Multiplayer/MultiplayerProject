@@ -26,7 +26,7 @@ The server generates a local certificate in Parts/Playercontrol/certs on first l
 
 ## Check a round
 
-1. Scan the shared QR on two phones. Choose guest names or log in. Tap Enable camera & join, grant permission and hold the phone sideways with the full display in frame.
+1. Scan the shared QR on two phones. Enter a name and tap Play as Guest to start the camera directly. Signed-in players tap Enable camera & join. Grant camera permission and hold the phone sideways with the full display in frame.
 2. Aim at the Dreams portal. With everyone on the pad the vote takes three seconds. Listen for the portal cue and countdown. Walk into balloons during the 45-second round. Ordinary balloons award one point, gold balloons three. Points chime on collection.
 3. Check that the phones open the results shown by the referee. Guest results are provisional. Register or log in on one phone and verify its score on the lobby board after a few seconds. Leave the other guest unclaimed and confirm it stays off the board.
 4. Weekly and monthly cutoffs use Brussels time. Each account contributes its best single round per period. Equal points share a rank, e.g. 1, 1, 3. Stable player IDs order tied entries inside the ten visible slots.
