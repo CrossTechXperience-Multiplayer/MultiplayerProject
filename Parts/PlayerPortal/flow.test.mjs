@@ -28,5 +28,18 @@ test('guest claim, duplicate prevention, login claim, production isolation and p
   await call('logout',{});await call('guest',{nickname:'Returning'});assert.equal((await call('simulate',{}))[0],200);
   assert.equal((await call('login',credentials))[0],200);assert.equal((await call('result'))[1].points,2450);
   await stop();await start(true);assert.equal((await call('me'))[1].player.id,playerId);assert.equal((await call('result'))[1].points,2450);assert.equal((await call('simulate',{}))[0],404);
+  await call('logout',{});
+  await call('guest',{nickname:'Tie'});
+  const second=(await call('me'))[1].player.id;
+  await call('guest',{nickname:'Tie'});
+  assert.equal((await call('me'))[1].player.id,second);
+  await call('finish',{...result,playerId:second},{authorization:'Bearer test-only'});
+  assert.equal((await call('result'))[1].weekly,1);
+  assert.equal((await call('register',{...credentials,email:'tie@example.invalid',nickname:'Tie'}))[0],200);
+  for(const period of ['weekly','monthly','all-time']){
+   const rows=(await call('leaderboard?period='+period))[1];
+   assert.deepEqual(rows.slice(0,3).map(row=>row.rank),[1,1,3]);
+   assert.deepEqual(rows.slice(0,2).map(row=>row.points),[6000,6000]);
+  }
  }finally{await stop();await rm(dir,{recursive:true,force:true})}
 });

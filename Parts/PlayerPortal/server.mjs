@@ -8,6 +8,7 @@ const ttl=Number(process.env.GUEST_HOURS||24)*3600000;
 if(!Number.isFinite(ttl)||ttl<=0) throw Error('Invalid GUEST_HOURS');
 const mysql=process.env.MYSQL_URL;
 const mysqlOptions={uri:mysql};
+if(mysql&&process.env.INTEGRATED==='1')mysqlOptions.database=process.env.GAME_DATABASE||'lumora_live';
 if(mysql&&process.env.MYSQL_PUBLIC_KEY_FILE)mysqlOptions.serverPublicKey=await readFile(process.env.MYSQL_PUBLIC_KEY_FILE,'utf8');
 const db=mysql?await (await import('mysql2/promise')).default.createConnection(mysqlOptions):new DatabaseSync(process.env.DB_FILE||'portal.sqlite');
 const query=async(sql,...args)=>mysql?(args.length?await db.execute(sql,args):await db.query(sql))[0]:db.prepare(sql).all(...args);
@@ -28,7 +29,12 @@ function periodStart(period,now=Date.now()){
  return +day-hour*3600000;
 }
 async function board(period,guest=''){
- return query('SELECT p.id,p.nickname,MAX(r.points) AS points FROM results r JOIN players p ON p.id=r.player LEFT JOIN accounts a ON a.player=p.id WHERE r.finished>=? AND (a.player IS NOT NULL OR p.id=?) GROUP BY p.id,p.nickname ORDER BY points DESC,p.id ASC',periodStart(period),guest);
+ const rows=await query('SELECT p.id,p.nickname,MAX(r.points) AS points FROM results r JOIN players p ON p.id=r.player LEFT JOIN accounts a ON a.player=p.id WHERE r.finished>=? AND (a.player IS NOT NULL OR p.id=?) GROUP BY p.id,p.nickname ORDER BY points DESC,p.id ASC',periodStart(period),guest);
+ let rank=0;
+ return rows.map((row,index)=>{
+  if(index===0||rows[index-1].points!==row.points)rank=index+1;
+  return {...row,rank};
+ });
 }
 async function record(b){
  for(const key of ['matchId','playerId','world','room'])if(typeof b[key]!=='string'||b[key].length>64||(key!=='room'&&!b[key]))fail('Invalid '+key);
@@ -73,17 +79,21 @@ async function api(req,res,path,url,b){
   if(path==='result'&&guest){
    if(!guest.result)return null;
    const {points,placement,finished}=guest.result,r={points,placement};
-   for(const p of ['weekly','monthly'])r[p]=finished<periodStart(p)?0:1+(await board(p)).filter(x=>x.points>points||(x.points===points&&x.id<guest.id)).length;
+   for(const p of ['weekly','monthly'])r[p]=finished<periodStart(p)?0:1+(await board(p)).filter(x=>x.points>points).length;
    return r;
   }
   if(path==='result'&&me){const [r]=await query('SELECT * FROM results WHERE player=? ORDER BY finished DESC,game LIMIT 1',me.id);if(!r)return null;
-   for(const p of ['weekly','monthly'])r[p]=(await board(p,me.id)).findIndex(x=>x.id===me.id)+1;return r}
+   for(const p of ['weekly','monthly'])r[p]=(await board(p,me.id)).find(x=>x.id===me.id)?.rank??0;return r}
   fail('Unavailable',404);
  }
  if(path==='finish'){if(!process.env.GAME_SECRET||!timingSafeEqual(Buffer.from(digest(req.headers.authorization||'')),Buffer.from(digest('Bearer '+process.env.GAME_SECRET))))fail('Unauthorized',401);await record(b);return {}}
  if(path==='guest'){
   if(me?.email)return {};
   const nick=name(b.nickname);
+  if(guest&&!guest.result){
+   guest.nickname=nick;
+   return {};
+  }
   if(guest)forgetGuest(guest);
   const raw=randomBytes(32).toString('hex'),g={id:randomUUID(),nickname:nick,key:digest(raw),expires:now+ttl};
   guestSessions.set(g.key,g);guestPlayers.set(g.id,g);
@@ -93,7 +103,7 @@ async function api(req,res,path,url,b){
  if(path==='simulate'&&demo&&me){await record({matchId:randomUUID(),playerId:me.id,world:'demo',room:String(b.room||''),points:2450,placement:1});return {}}
  if(!['register','login'].includes(path))fail('Unavailable',404);
  if(me?.email)fail('Already signed in');
- const ip=req.socket.remoteAddress;
+ const ip=process.env.INTEGRATED==='1'?req.headers['x-client-ip']||req.socket.remoteAddress:req.socket.remoteAddress;
  for(const [k,v] of attempts)if(v.until<=now)attempts.delete(k);
  const count=attempts.get(ip)||{until:now+60000,n:0};attempts.set(ip,count);if(++count.n>12)fail('Try again in a minute',429);
  const email=String(b.email||'').trim().toLowerCase(),pw=b.password;

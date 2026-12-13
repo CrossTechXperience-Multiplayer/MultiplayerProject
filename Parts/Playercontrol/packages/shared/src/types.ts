@@ -72,6 +72,7 @@ export type ServerToClient = {
   /** To the display: on join and whenever the board changes. */
   highscores: (msg: HighscoresMsg) => void;
   /** To a phone whose player stood on the leave field long enough: it is out of the game (the server then disconnects it). */
+  roundSaved: (success: boolean) => void;
   left: () => void;
 };
 

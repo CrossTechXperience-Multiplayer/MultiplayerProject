@@ -4,9 +4,8 @@ import { PortalView } from './portalView.ts';
 import { WorldView } from './worldView.ts';
 
 /**
- * PLACEHOLDER rendering of the match (portals, balloons, timer, scores). No layout on purpose:
- * replace this file with the real look. Everything it needs comes from `MatchState` (server, ~60/s)
- * and `PopMsg` (one per pop). World units: 1920x1080. Balloons are round, no rope; x, y = centre.
+ * Shared-screen portals, balloons, timer and scores, driven by MatchState
+ * and `PopMsg` (one per pop). World units: 1920x1080. Only the round balloon body counts for hits.
  */
 const toPx = (x: number, y: number) => ({ x: x * WORLD_W, y: y * WORLD_H });
 const hex = (c: string) => parseInt(c.slice(1), 16);
@@ -20,17 +19,28 @@ export class GameView {
   private balloons = new Map<number, Phaser.GameObjects.Container>();
   private hud: Phaser.GameObjects.Text;
   private board: Phaser.GameObjects.Text;
+  private lastPhase?: MatchState['phase'];
 
   constructor(private scene: Phaser.Scene) {
     this.world = new WorldView(scene);
     this.hud = scene.add.text(WORLD_W / 2, 70, '', { ...TEXT, fontSize: '34px', align: 'center' }).setOrigin(0.5, 0).setDepth(10_000);
-    this.board = scene.add.text(WORLD_W / 2, 460, '', { ...TEXT, fontSize: '20px', align: 'left', backgroundColor: '#000000aa', padding: { x: 12, y: 8 } })
+    this.board = scene.add.text(WORLD_W / 2, 205, '', { ...TEXT, fontSize: '24px', color: '#ffe2a2', align: 'left', backgroundColor: '#10182def', padding: { x: 12, y: 8 } })
       .setOrigin(0.5, 0).setDepth(10_000);
   }
 
   update(m: MatchState | null, dt: number): void {
     if (!m) return;
     this.world.update(m);
+    if (m.phase !== this.lastPhase) {
+      this.lastPhase = m.phase;
+      this.hud.setFontSize(m.phase === 'countdown' ? 100 : 34);
+      this.hud.setColor(m.phase === 'countdown' ? '#ffe19a' : '#fff3d8');
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        this.hud.setAlpha(0);
+        this.scene.tweens.add({ targets: this.hud, alpha: 1, duration: 180 });
+        if (m.phase === 'intro' || m.phase === 'lobby') this.scene.cameras.main.fadeIn(350, 10, 14, 28);
+      }
+    }
     this.syncPortals(m, dt);
     this.syncBalloons(m.phase === 'play' ? m.balloons : []);
     this.hud.setText(hudText(m));
@@ -40,6 +50,10 @@ export class GameView {
   /** A balloon was popped: flash a ring and float "+points" in the balloon's colour. */
   pop(msg: PopMsg): void {
     const p = toPx(msg.x, msg.y);
+    const key = msg.points > 1 ? 'gold-pop' : 'pop';
+    const burst = this.scene.add.sprite(p.x, p.y + 24, key).setScale(.31).setDepth(9999);
+    if (key === 'pop') burst.setTint(hex(msg.color));
+    burst.play(key).once('animationcomplete', () => burst.destroy());
     const ring = this.scene.add.circle(p.x, p.y, 34).setStrokeStyle(4, hex(msg.color)).setDepth(10_000);
     this.scene.tweens.add({ targets: ring, scale: 2.5, alpha: 0, duration: 400, onComplete: () => ring.destroy() });
     const t = this.scene.add.text(p.x, p.y - 40, `+${msg.points}`, { ...TEXT, fontSize: '30px', color: msg.color }).setOrigin(0.5).setDepth(10_000);
@@ -66,8 +80,7 @@ export class GameView {
       if (this.balloons.has(b.id)) continue;
       const p = toPx(b.x, b.y), r = b.r * WORLD_H;
       const parts: Phaser.GameObjects.GameObject[] = [
-        this.scene.add.circle(0, 0, r, hex(b.color)).setStrokeStyle(3, 0xffffff, 0.8),
-        this.scene.add.circle(-r * 0.35, -r * 0.35, r * 0.2, 0xffffff, 0.5), // shine
+        this.scene.add.sprite(0, r * .55, 'float').setScale(r / 146).setTint(hex(b.color)).play('float'),
       ];
       if (b.points > 1) parts.push(this.scene.add.text(0, 0, String(b.points), { ...TEXT, fontSize: '24px' }).setOrigin(0.5));
       // depth = feet of a character standing at it, so it sorts like one (it pops on touch anyway)
@@ -92,7 +105,10 @@ function hudText(m: MatchState): string {
 }
 
 function boardText(m: MatchState): string {
-  const round = m.scores.map((s, i) => `${i + 1}. ${s.name}  ${s.points}`);
-  const totals = m.totals.map((t, i) => `${i + 1}. ${t.name}  ${t.total} pts · ${t.wins} wins · ${t.pops} pops (${t.gold} gold)`);
-  return ['This round', ...(round.length ? round : ['(nobody)']), '', 'Overall', ...totals].join('\n');
+  if (m.phase !== 'results') return '';
+  const round = m.scores.map(s => {
+    const rank = 1 + m.scores.filter(other => other.points > s.points).length;
+    return `#${rank}   ${s.name}    ${s.points} pts`;
+  });
+  return ['Balloon Pop  ·  This round', ...round].join('\n');
 }

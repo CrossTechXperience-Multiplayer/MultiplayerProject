@@ -57,7 +57,7 @@ export type Leaderboard = {
   /** Portal player id for a join token, or null (also when disabled). */
   verify(token: unknown, now: number): string | null;
   /** Send a finished round. Resolves when all posts settled; never rejects. */
-  submit(result: RoundResult, portalIds: ReadonlyMap<string, string>): Promise<void>;
+  submit(result: RoundResult, portalIds: ReadonlyMap<string, string>, notify?: (playerId: string, success: boolean) => void): Promise<void>;
 };
 
 export function createLeaderboard(opts: LeaderboardOptions, fetchFn: Fetch = fetch, log: (msg: string) => void = console.log): Leaderboard {
@@ -66,12 +66,12 @@ export function createLeaderboard(opts: LeaderboardOptions, fetchFn: Fetch = fet
   return {
     enabled,
     verify: (token, now) => (enabled ? verifyPortalToken(token, opts.secret, now)?.id ?? null : null),
-    async submit(result, portalIds) {
+    async submit(result, portalIds, notify) {
       if (!enabled) return;
       const matchId = `pc-${result.endedAt}-${randomBytes(4).toString('hex')}`;
       const entries = roundEntries(result, portalIds, matchId, opts.room);
       const skipped = result.scores.length - entries.length;
-      const outcomes = await Promise.all(entries.map(async (body) => {
+      const send = async (body: FinishBody, attempt = 0): Promise<string> => {
         try {
           const res = await fetchFn(`${base}/api/finish`, {
             method: 'POST',
@@ -79,10 +79,23 @@ export function createLeaderboard(opts: LeaderboardOptions, fetchFn: Fetch = fet
             body: JSON.stringify(body),
             signal: AbortSignal.timeout(opts.timeoutMs),
           });
+          if (notify && res.status >= 500 && attempt < 2) {
+            await new Promise(resolve => setTimeout(resolve, 300 * (attempt + 1)));
+            return send(body, attempt + 1);
+          }
           return res.ok ? 'ok' : `HTTP ${res.status}`;
         } catch (err) {
+          if (notify && attempt < 2) {
+            await new Promise(resolve => setTimeout(resolve, 300 * (attempt + 1)));
+            return send(body, attempt + 1);
+          }
           return (err as Error).name === 'TimeoutError' ? 'timeout' : (err as Error).message;
         }
+      };
+      const outcomes = await Promise.all(entries.map(async body => {
+        const outcome = await send(body);
+        notify?.(body.playerId, outcome === 'ok');
+        return outcome;
       }));
       const failed = outcomes.filter((o) => o !== 'ok');
       log(`leaderboard ${matchId}: ${entries.length - failed.length}/${entries.length} sent, ${skipped} without portal${failed.length ? ` (failed: ${[...new Set(failed)].join(', ')})` : ''}`);

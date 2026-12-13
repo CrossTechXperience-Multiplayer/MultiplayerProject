@@ -6,6 +6,7 @@ import { Interpolator } from './interp.ts';
 import { drawGrid, drawMarkers, drawTargets, mapRect, targetError } from './render.ts';
 import { StageScene } from './stage.ts';
 import './style.css';
+import { updateSound, popSound } from './sound.ts';
 
 const canvas = document.getElementById('map') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
@@ -13,7 +14,7 @@ const info = document.getElementById('info')!;
 const qr = document.getElementById('qr')!;
 
 const cfg: ClientConfig = await fetch('/api/config').then((r) => r.json());
-const joinUrl = cfg.publicUrl || `${location.origin}/`;
+const joinUrl = new URL(cfg.publicUrl || '/', location.origin).href;
 const QR_SCALE = 8; // image px per QR square
 const qrImg = qr.querySelector('img') as HTMLImageElement;
 qrImg.src = await QRCode.toDataURL(joinUrl, { margin: 2, scale: QR_SCALE });
@@ -35,7 +36,7 @@ socket.on('connect', () => socket.emit('joinDisplay'));
 let match: MatchState | null = null; // newest, not interpolated (timers and lists only)
 const pops: PopMsg[] = [];
 socket.on('state', (msg) => { interp.push(msg, Date.now()); match = msg.match; states++; });
-socket.on('pop', (msg) => pops.push(msg));
+socket.on('pop', msg => { pops.push(msg); popSound(msg); });
 let highscores: HighscoresMsg | null = null; // newest board, handed to the stage once
 socket.on('highscores', (msg) => { highscores = msg; });
 setInterval(() => { stateRate = states; states = 0; }, 1000);
@@ -74,6 +75,7 @@ function frame(): void {
   if (show.grid) drawGrid(ctx, r);
   if (show.targets) drawTargets(ctx, r);
   players = interp.sample(Date.now());
+  if (match) updateSound(match, players);
   drawMarkers(ctx, r); // on top, so characters never cover a marker
 
   qr.hidden = !show.qr || (match !== null && match.phase !== 'lobby'); // QR only in the lobby

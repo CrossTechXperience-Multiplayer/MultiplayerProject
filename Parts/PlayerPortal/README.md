@@ -1,5 +1,7 @@
 # Lumora player portal
 
+For the integrated multiplayer game, use the [launch guide](../../PLAY.md). The commands below run the portal separately for development.
+
 Standalone mobile player UI and HTTP API. Run from this directory using Node 22.13+ (tested with Node 24). For a local PowerShell demo:
 
 ```powershell
@@ -31,10 +33,10 @@ Use one match ID per round and stable room/world values across players. started 
 
 ## Ranking and ownership
 
-The current assumption is the highest single-round points per player in the period. Ties use ascending stable player ID. The board() query owns aggregation. UTC timestamps are filtered at Brussels Monday/month-start midnight. Guest previews include the current guest alongside official accounts. Registration upgrades the guest identity. Login transfers eligible results to the existing account in one transaction, retaining its original result for an overlapping match. Guest lifetime defaults to 24 hours. API traffic expires sessions and removes abandoned guest identities and their scores. Logging out of a guest session relinquishes its unclaimed results.
+The current assumption is the highest single-round points per player in the period. Ties share a rank, with ascending stable player ID for display order. The board() query owns aggregation. UTC timestamps are filtered at Brussels Monday/month-start midnight. Guest previews include the current guest alongside official accounts. Registration upgrades the guest identity. Login transfers eligible results to the existing account in one transaction, retaining its original result for an overlapping match. Guest lifetime defaults to 24 hours. API traffic expires sessions and removes abandoned guest identities and their scores. Logging out of a guest session relinquishes its unclaimed results.
 
 ## Files and later integration
 
 server.mjs handles identity, ranking, HTTP, demo data and the trusted result adapter. 001-schema.sql defines storage. public/ contains the mobile screens, CSS and local Figma portal assets. flow.test.mjs exercises the API. package.json, .env.example and .gitignore configure the standalone module.
 
-Before integration, fetch the team's latest branches and confirm the join event, final score event, room parameter and scoring rule. Test the portal independently, review the feature diff, then coordinate a merge into the team's selected branch. The current module has no gameplay hooks installed.
+The integrated launcher in Playercontrol/play.mjs configures the signed handoff, same-origin HTTPS gateway and automatic results navigation.

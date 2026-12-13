@@ -7,6 +7,17 @@ import { Game, sanitizeName } from './game.ts';
 const opts = { maxPlayers: 20, motion: MOTION, aimTimeoutMs: 1000, graceMs: 5000 };
 
 describe('Game', () => {
+  it('moves a verified player between overlapping sockets without copying their character', () => {
+    const g = new Game({ ...opts, verifyPortal: t => t === 'valid' ? 'player' : null });
+    const first = g.join('a', { name: 'Sky', portal: 'valid' }, 0) as JoinedMsg;
+    expect(g.join('b', { name: 'Sky', portal: 'valid' }, 100)).toEqual(first);
+    g.disconnect('a', 150);
+    expect(g.players.size).toBe(1);
+    expect(g.aim('a', { x: 1, y: 1 }, 200)).toBe(false);
+    expect(g.aim('b', { x: 1, y: 1 }, 200)).toBe(true);
+    g.disconnect('b', 250);
+    expect(g.join('other', { name: 'Sky', rejoinId: first.id }, 300)).not.toEqual(first);
+  });
   it('gives 20 players distinct colours and rejects the 21st', () => {
     const g = new Game(opts);
     const colors = new Set<string>();

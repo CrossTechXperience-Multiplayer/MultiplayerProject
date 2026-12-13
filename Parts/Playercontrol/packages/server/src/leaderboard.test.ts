@@ -38,6 +38,17 @@ describe('roundEntries', () => {
 });
 
 describe('createLeaderboard', () => {
+  it('retries with the same match ID before notifying the phone', async () => {
+    const sent: string[] = [];
+    const confirmations: boolean[] = [];
+    const bridge = createLeaderboard(opts, async (_, init) => {
+      sent.push(init.body);
+      return sent.length === 1 ? { ok: false, status: 503 } : { ok: true, status: 200 };
+    }, () => {});
+    await bridge.submit(result, new Map([['a','pa']]), (_, ok) => confirmations.push(ok));
+    expect(sent).toEqual([sent[0], sent[0]]);
+    expect(confirmations).toEqual([true]);
+  });
   it('posts each portal player to /api/finish with the secret, and logs failures without throwing', async () => {
     const calls: { url: string; auth: string; body: FinishBody }[] = [];
     const logs: string[] = [];

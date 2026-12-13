@@ -25,17 +25,35 @@ export class StageScene extends Phaser.Scene {
   }
 
   preload(): void {
+    for (const key of ['float','pop','gold-pop']) {
+      this.load.spritesheet(key, '/display/balloons/balloon-' + key + '-sheet.png', {
+        frameWidth: key === 'float' ? 384 : 256, frameHeight: 864,
+      });
+    }
     preloadSkins(this);
     preloadWorlds(this);
   }
 
   create(): void {
     const g = this.add.graphics().setDepth(-1);
-    g.fillGradientStyle(0x0b1420, 0x0b1420, 0x1b2a3a, 0x1b2a3a, 1);
+    g.fillGradientStyle(0x0a1021, 0x141328, 0x172b43, 0x201c39, 1);
     g.fillRect(0, 0, WORLD_W, WORLD_H);
-    g.lineStyle(1, 0xf2eee4, 0.05);
-    for (let x = 0; x <= WORLD_W; x += 120) g.lineBetween(x, 0, x, WORLD_H);
-    for (let y = 0; y <= WORLD_H; y += 90) g.lineBetween(0, y, WORLD_W, y);
+    for (let i = 0; i < 180; i++) {
+      g.fillStyle(i % 3 ? 0xb9cafa : 0xf8d598, .18 + .1 * (i % 5));
+      g.fillCircle((i * 733) % WORLD_W, (i * i * 31 + 91 * i) % WORLD_H, 1 + i % 2);
+    }
+    for (let i = 12; i > 0; i--) {
+      g.fillStyle(0xa486da, .017);
+      g.fillEllipse(WORLD_W / 2, 482, i * 61, i * 54);
+    }
+    g.lineStyle(2, 0xe7bd74, .22);
+    for (const width of [445, 474, 770]) g.strokeEllipse(WORLD_W / 2, 560, width, width * .46);
+    this.add.text(WORLD_W / 2, 170, 'L U M O R A', {
+      fontFamily: 'Georgia, serif', fontSize: '56px', color: '#f5d399',
+    }).setOrigin(.5).setDepth(-.8);
+    for (const key of ['float','pop','gold-pop']) {
+      this.anims.create({ key, frames: this.anims.generateFrameNumbers(key), frameRate: key === 'float' ? 5 : 20, repeat: key === 'float' ? -1 : 0 });
+    }
     this.matchView = new GameView(this);
     this.highscores = new HighscoreView(this);
     this.leave = new LeaveView(this);

@@ -30,10 +30,14 @@ $<HTMLInputElement>('name').value = localStorage.getItem(NAME_KEY) ?? '';
 // Came from the player portal (Parts/PlayerPortal)? Its signed token puts our rounds on the leaderboard.
 const portal = new URLSearchParams(location.search).get('portal') ?? undefined;
 const portalName = portal ? portalNickname(portal) : '';
-if (portalName) $<HTMLInputElement>('name').value = portalName.slice(0, 16);
+if (portalName) {
+  $<HTMLInputElement>('name').value = portalName.slice(0, 16);
+  $<HTMLInputElement>('name').readOnly = true;
+  $('join').querySelector('button')!.textContent = 'Enable camera & join';
+}
 if (cfg.leaderboardUrl) {
   const link = $<HTMLAnchorElement>('board');
-  link.href = `${cfg.leaderboardUrl.replace(/\/+$/, '')}/${portal ? '#results' : '#board'}`;
+  link.href = `${cfg.leaderboardUrl.replace(/\/+$/, '')}/#board`;
   link.hidden = false;
 }
 
@@ -104,11 +108,28 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
   });
   socket.on('joinError', (e) => { $('conn').textContent = e.reason; });
   socket.on('status', (s) => { $('game').textContent = statusLine(s); });
-  // Stood on the leave field: out of the game. Stop the camera and say goodbye (reload to play again).
+  socket.on('roundSaved', success => {
+    if (!success) {
+      $('conn').textContent = 'Score delivery failed. Check the game server.';
+      return;
+    }
+    if (!portal || !cfg.leaderboardUrl) return;
+    sessionStorage.removeItem(ID_KEY);
+    socket.disconnect();
+    cameraStreamStop();
+    const target = new URL(cfg.leaderboardUrl, location.origin);
+    target.search = location.search;
+    target.searchParams.delete('portal');
+    target.hash = 'results';
+    location.replace(target.href);
+  });
+  function cameraStreamStop() {
+    (video.srcObject as MediaStream | null)?.getTracks().forEach(track => track.stop());
+  }
   socket.on('left', () => {
     sessionStorage.removeItem(ID_KEY);
     socket.disconnect();
-    (video.srcObject as MediaStream | null)?.getTracks().forEach((t) => t.stop());
+    cameraStreamStop();
     $('play').hidden = true;
     $('bye').hidden = false;
   });

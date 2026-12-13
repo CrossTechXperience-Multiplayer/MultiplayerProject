@@ -1,5 +1,5 @@
 import express from 'express';
-import { createServer as createHttp } from 'node:http';
+import { request as proxyRequest, createServer as createHttp } from 'node:http';
 import { createServer as createHttps } from 'node:https';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +15,22 @@ const here = dirname(fileURLToPath(import.meta.url)); // packages/server/dist
 const app = express();
 app.get('/api/config', (_req, res) => { res.json(env.client); });
 app.use('/display', express.static(resolve(here, '../../display/dist')));
+if (process.env.INTEGRATED === '1') {
+  // Keep the entry page, session cookie and controller on one HTTPS origin.
+  app.use((req, res, next) => {
+    if (!/^\/(portal\/|art\/[a-f0-9]+\.svg|style\.css|app\.js|api\/(me|result|leaderboard|guest|register|login|logout))$/.test(req.path)) return next();
+    const path = req.path === '/portal/' ? '/' : req.originalUrl;
+    const upstream = proxyRequest(env.leaderboard.url + path, {
+      method: req.method,
+      headers: { cookie: req.headers.cookie || '', 'content-type': req.headers['content-type'] || '', 'x-client-ip': req.socket.remoteAddress || '' },
+    }, reply => {
+      res.writeHead(reply.statusCode || 502, reply.headers);
+      reply.pipe(res);
+    });
+    upstream.on('error', () => { if (!res.headersSent) res.status(502).json({ error: 'Player service unavailable' }); else res.end(); });
+    req.pipe(upstream);
+  });
+}
 app.use(express.static(resolve(here, '../../controller/dist')));
 
 const server = env.https === 'off' ? createHttp(app) : createHttps(await loadOrCreateCert(env.certDir), app);
@@ -25,15 +41,23 @@ const game = new Game({
   ...env.game,
   verifyPortal: leaderboard.verify,
   onRound: (result, portalIds) => {
-    highscores.recordRound(result);
+    if (!leaderboard.enabled) highscores.recordRound(result);
     // fire-and-forget, never blocks the tick; re-read the board once the scores are in
-    void leaderboard.submit(result, portalIds).then(() => highscores.refresh());
+    void leaderboard.submit(result, portalIds, (portalId, success) => {
+      for (const player of game.players.values()) {
+        if (player.portalId === portalId && player.socketId) io.to(player.socketId).emit('roundSaved', success);
+      }
+    }).then(() => highscores.refresh());
   },
 });
 console.log(`leaderboard ${leaderboard.enabled ? `on: ${env.leaderboard.url}` : 'off (LEADERBOARD_URL/LEADERBOARD_SECRET empty)'}`);
 
 io.on('connection', (socket) => {
   socket.on('join', (msg) => {
+    if (process.env.INTEGRATED === '1' && !leaderboard.verify(msg?.portal, Date.now())) {
+      socket.emit('joinError', { reason: 'Session expired. Scan the lobby QR again.' });
+      return;
+    }
     const res = game.join(socket.id, msg ?? {}, Date.now());
     if ('reason' in res) socket.emit('joinError', res);
     else {

@@ -61,11 +61,19 @@ export class Game {
     const existing = this.playerOf(socketId);
     if (existing) return this.joined(existing);
 
-    const old = typeof msg.rejoinId === 'string' ? this.players.get(msg.rejoinId) : undefined;
-    if (old && old.socketId === null) {
+    const portalId = this.opts.verifyPortal?.(msg.portal, now) ?? null;
+    const previous = typeof msg.rejoinId === 'string' ? this.players.get(msg.rejoinId) : undefined;
+    const old = portalId
+      ? [...this.players.values()].find(p => p.portalId === portalId)
+      : previous?.portalId === null && previous.socketId === null ? previous : undefined;
+    if (old) {
+      if (old.socketId) {
+        this.bySocket.delete(old.socketId);
+        this.leftSockets.push(old.socketId);
+      }
       old.socketId = socketId;
       old.leftAt = null;
-      old.portalId ??= this.opts.verifyPortal?.(msg.portal, now) ?? null;
+      old.leaveT = 0;
       this.bySocket.set(socketId, old.id);
       return this.joined(old);
     }
@@ -79,7 +87,7 @@ export class Game {
       conf: 0,
       motion: Object.assign(new PlayerMotion(MATCH.spawn.x + (this.players.size % 5 - 2) * 40, MATCH.spawn.y, this.opts.motion), { keepout: MARKER_KEEPOUT }),
       lastAimAt: -Infinity, socketId, leftAt: null,
-      portalId: this.opts.verifyPortal?.(msg.portal, now) ?? null,
+      portalId,
       leaveT: 0,
     };
     this.players.set(p.id, p);
@@ -111,7 +119,9 @@ export class Game {
    */
   step(dt: number, now: number): void {
     for (const p of this.players.values()) {
-      if (p.leftAt !== null && now - p.leftAt > this.opts.graceMs) { this.players.delete(p.id); this.match.removePlayer(p.id); }
+      // Keep the verified score owner through round submission, even during a Wi-Fi dropout.
+      const playing = p.portalId && this.match.phase === 'play';
+      if (!playing && p.leftAt !== null && now - p.leftAt > this.opts.graceMs) { this.players.delete(p.id); this.match.removePlayer(p.id); }
       else if (now - p.lastAimAt > this.opts.aimTimeoutMs) p.motion.halt(); // stale aim: stop here
     }
     const all = [...this.players.values()].map((p) => p.motion);
