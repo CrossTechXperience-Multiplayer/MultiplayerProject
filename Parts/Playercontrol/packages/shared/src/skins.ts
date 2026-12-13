@@ -13,7 +13,13 @@ export type SkinInfo = {
   rig: boolean;
 };
 
-export const SKINS: SkinInfo[] = [{ id: 'heroes', name: 'Hero', rig: true }];
+export const SKINS: SkinInfo[] = [
+  { id: 'heroes', name: 'Blue', rig: true },
+  // colour variants of the same original hero (suit + mask recoloured)
+  { id: 'hero-green', name: 'Green', rig: true },
+  { id: 'hero-purple', name: 'Purple', rig: true },
+  { id: 'hero-teal', name: 'Teal', rig: true },
+];
 
 export const isSkin = (id: unknown): id is string => typeof id === 'string' && SKINS.some((s) => s.id === id);
 
