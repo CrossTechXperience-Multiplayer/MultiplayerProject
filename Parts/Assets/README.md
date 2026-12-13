@@ -1,0 +1,24 @@
+# Assets (Meshy AI source art)
+
+Source images generated with Meshy AI for the Lumora game. These are the originals; the game
+uses cut-out / resized copies (made with `Parts/PlayerMovement/tools/cutout.py`).
+Prompts: `Parts/PlayerMovement/meshy-prompts.md`.
+
+## characters/
+| File | What |
+|---|---|
+| `hero-2d-sprite.png` | The 2D chibi hero used in the game (source of `sprites/heroes*.png`). |
+| `hero-concept-3d-render.png` | First 3D-style concept of the hero. |
+
+## environment/anime/
+| File | What | Use |
+|---|---|---|
+| `ground-topdown-3x2.png` | Stone garden floor with grass border, seen from straight above. | Ground for a 3:2 screen (3 m x 2 m). |
+| `ground-topdown-16x9.png` | Same floor in 16:9. | Ground for a 16:9 screen. |
+| `obstacle-cherry-tree-topdown.png` | Cherry tree crown from above. | Obstacle (cut out on white). |
+| `sheet-cherry-tree-6-views.png` | Cherry tree: top, front, back, sides, 3/4. | Obstacle, any camera angle. |
+| `sheet-stone-lantern-6-views.png` | Stone lantern: top, front, back, sides, 3/4. | Obstacle, any camera angle. |
+| `sheet-red-bench-6-views.png` | Red bench, 6 views. | Side views don't match (they look like chairs): regenerate before use. |
+| `park-background-angled.png` | Angled park scene with bridge and skyline. | Not for the top-down view; reference only. |
+
+Not stored here: the 3D files (FBX / textured zips, 46-75 MB each). Keep those locally or use Git LFS.
