@@ -20,7 +20,9 @@ docker compose up -d --build
 
 **Display keys:** `f` fullscreen, `q` QR on/off, `g` grid, `t` accuracy targets (+ per-player error), `d` debug (state rate).
 
-**Phone crosshair:** green = 4 markers, yellow = 1-3 markers, blue = markers lost and the aim is continuing from the gyroscope, red = nothing.
+**Phone screen while playing:** dark, with only "Look at the big screen 👀", the player's colour dot and name, and connection/join errors (`#dark`), so people watch the big screen. The camera and aiming keep running underneath. The small **Debug** button (bottom right) brings back the camera view, crosshair, status line and debug panel.
+
+**Phone crosshair** (debug view): green = 4 markers, yellow = 1-3 markers, blue = markers lost and the aim is continuing from the gyroscope, red = nothing.
 
 **Phone debug** (button bottom right): marker outlines (magenta = corner 0), analysed area (dashed: cyan = detection zoom tracking, grey = full frame/scan), camera resolution/fps/exposure/zoom, gyro + model state, aim source, analysed region, marker size in analysed pixels, screen fraction, FPS, detect time, marker IDs, conf, aim, send rate, RTT, and a `delay ≈` estimate (detect + half the send interval + RTT/2 + half a tick + `INTERP_DELAY_MS`; the camera's own lag, about 50-100 ms, is not included). Live controls: One Euro filter, detection zoom and camera zoom switches, and exposure EV (where supported, mainly Android Chrome).
 

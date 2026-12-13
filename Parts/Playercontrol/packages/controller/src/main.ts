@@ -94,15 +94,18 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
   // Join (and re-join after reconnect, reclaiming the same player within the grace period).
   socket.on('connect', () => {
     $('conn').textContent = 'connected';
+    $('darkNote').textContent = '';
     socket.emit('join', { name, rejoinId: sessionStorage.getItem(ID_KEY) ?? undefined, portal });
   });
-  socket.on('disconnect', () => { $('conn').textContent = 'reconnecting…'; });
+  socket.on('disconnect', () => { $('conn').textContent = $('darkNote').textContent = 'reconnecting…'; });
   socket.on('joined', (j) => {
     sessionStorage.setItem(ID_KEY, j.id);
     $('chip').style.background = j.color;
     $('who').textContent = j.name;
+    $('darkChip').style.background = j.color;
+    $('darkName').textContent = j.name;
   });
-  socket.on('joinError', (e) => { $('conn').textContent = e.reason; });
+  socket.on('joinError', (e) => { $('conn').textContent = $('darkNote').textContent = e.reason; });
   socket.on('status', (s) => { $('game').textContent = statusLine(s); });
   // Stood on the leave field: out of the game. Stop the camera and say goodbye (reload to play again).
   socket.on('left', () => {
@@ -196,6 +199,7 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
   }
   $('debugToggle').addEventListener('click', () => {
     $('debug').hidden = !$('debug').hidden;
+    $('play').classList.toggle('debug', !$('debug').hidden); // debug = camera view back
     if ($('debug').hidden) drawOverlay(overlay, null);
     renderStats();
   });
