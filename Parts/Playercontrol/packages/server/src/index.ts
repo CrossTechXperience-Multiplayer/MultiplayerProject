@@ -4,7 +4,7 @@ import { createServer as createHttps } from 'node:https';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
-import type { ClientToServer, ServerToClient } from '@playercontrol/shared';
+import { freeSkin, type ClientToServer, type ServerToClient } from '@playercontrol/shared';
 import { env } from './env.ts';
 import { Game } from './game.ts';
 import { Highscores } from './highscores.ts';
@@ -15,6 +15,8 @@ import { loadOrCreateCert } from './tls.ts';
 const here = dirname(fileURLToPath(import.meta.url)); // packages/server/dist
 const app = express();
 app.get('/api/config', (_req, res) => { res.json(env.client); });
+// A skin nobody is wearing, so the phone's wheel starts on a free colour.
+app.get('/api/free-skin', (_req, res) => { res.json({ skin: freeSkin(game.usedSkins()) }); });
 app.use('/display', express.static(resolve(here, '../../display/dist')));
 app.use(express.static(resolve(here, '../../controller/dist')));
 
@@ -72,6 +74,7 @@ setInterval(() => {
     s?.disconnect(true);
     console.log(`left ${id}`);
   }
+  for (const fx of game.takeFx()) io.to('display').emit('fx', fx);
 }, 1000 / env.tickHz);
 
 // Lobby highscore board: re-read the portal now and then, push to the display only when it changed.

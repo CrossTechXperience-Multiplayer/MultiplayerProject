@@ -1,5 +1,5 @@
 import { io, type Socket } from 'socket.io-client';
-import { AutoZoom, DEFAULT_AUTO_ZOOM, type ClientConfig, type ClientToServer, type ServerToClient, type StatusMsg } from '@playercontrol/shared';
+import { AutoZoom, DEFAULT_AUTO_ZOOM, SKINS, isSkin, type ClientConfig, type ClientToServer, type ServerToClient, type StatusMsg } from '@playercontrol/shared';
 import { onEachFrame, startCamera, type Camera } from './camera.ts';
 import { GyroIntegrator, requestMotionPermission } from './motion.ts';
 import { AIM_SEND, AimSender, PingStats } from './aimSend.ts';
@@ -11,7 +11,7 @@ import './style.css';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const video = $<HTMLVideoElement>('video'), overlay = $<HTMLCanvasElement>('overlay');
-const ID_KEY = 'playercontrol.playerId', NAME_KEY = 'playercontrol.name';
+const ID_KEY = 'playercontrol.playerId', NAME_KEY = 'playercontrol.name', SKIN_KEY = 'playercontrol.skin';
 
 /** One line on the phone: what's happening and your points. */
 function statusLine(s: StatusMsg): string {
@@ -52,6 +52,49 @@ function portalNickname(token: string): string {
 }
 
 let joining = false; // one player per phone: ignore further taps while the camera starts or after joining
+
+// Character wheel: arrows (or swipe) flip through SKINS. It starts on the character this phone chose last time,
+// else on a colour nobody in the game is wearing (asked from the server), so new players look different.
+const skinUrl = (id: string) => `/display/sprites/${id}.png`;
+for (const s of SKINS) new Image().src = skinUrl(s.id); // preload, so flipping is instant
+let skinIdx = 0;
+let skinPicked = false; // true once the player used the arrows: then the server keeps it even if someone has it
+const saved = localStorage.getItem(SKIN_KEY);
+if (isSkin(saved)) { skinIdx = SKINS.findIndex((s) => s.id === saved); skinPicked = true; }
+else {
+  skinIdx = Math.floor(Math.random() * SKINS.length); // shown at once, then replaced by the server's free pick
+  void fetch('/api/free-skin').then((r) => r.json()).then((j: { skin?: string }) => {
+    if (!skinPicked && isSkin(j.skin)) showSkin(SKINS.findIndex((s) => s.id === j.skin), 0);
+  }).catch(() => {});
+}
+function showSkin(i: number, dir: -1 | 0 | 1): void {
+  skinIdx = (i + SKINS.length) % SKINS.length;
+  const s = SKINS[skinIdx]!;
+  const img = $<HTMLImageElement>('skinImg');
+  img.src = skinUrl(s.id);
+  $('skinName').textContent = s.name;
+  $('skinCount').textContent = `${skinIdx + 1} / ${SKINS.length}`;
+  if (dir) { // slide in from the side we're moving to
+    img.classList.remove('slide-l', 'slide-r');
+    void img.offsetWidth;
+    img.classList.add(dir > 0 ? 'slide-r' : 'slide-l');
+  }
+}
+function stepSkin(dir: -1 | 1): void {
+  skinPicked = true;
+  showSkin(skinIdx + dir, dir);
+}
+$('skinPrev').addEventListener('click', () => stepSkin(-1));
+$('skinNext').addEventListener('click', () => stepSkin(1));
+let swipeX: number | null = null; // swipe left / right on the character
+$('skinView').addEventListener('pointerdown', (e) => { swipeX = e.clientX; });
+$('skinView').addEventListener('pointerup', (e) => {
+  if (swipeX !== null && Math.abs(e.clientX - swipeX) > 40) stepSkin(e.clientX < swipeX ? 1 : -1);
+  swipeX = null;
+});
+showSkin(skinIdx, 0);
+const currentSkin = () => SKINS[skinIdx]!.id;
+
 $<HTMLFormElement>('join').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (joining) return;
@@ -60,6 +103,7 @@ $<HTMLFormElement>('join').addEventListener('submit', async (e) => {
   if (button) button.disabled = true;
   const name = $<HTMLInputElement>('name').value.trim();
   localStorage.setItem(NAME_KEY, name);
+  if (skinPicked) localStorage.setItem(SKIN_KEY, currentSkin()); // remember only a real choice
   const motion = requestMotionPermission(); // must start inside the user gesture (iOS)
   let camera: Camera;
   try {
@@ -77,14 +121,14 @@ $<HTMLFormElement>('join').addEventListener('submit', async (e) => {
   showLandscapeHint($('turn'));
   tryLockLandscape();
   void navigator.wakeLock?.request('screen').catch(() => {});
-  run(name, camera, gyro);
+  run(name, currentSkin(), skinPicked, camera, gyro);
 });
 
 const ms = (v: number | null) => (v === null ? '-' : `${v.toFixed(0)} ms`);
 
 const CROSSHAIR = { none: '#f33', all: '#3f3', some: '#fd3', gyro: '#39f' };
 
-function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
+function run(name: string, skin: string, skinPicked: boolean, camera: Camera, gyro: GyroIntegrator): void {
   const socket: Socket<ServerToClient, ClientToServer> = io({ transports: ['websocket'] }); // no long-polling: faster start, no getting stuck on weak Wi-Fi
   const tracker = new AimTracker(cfg.processWidth, cfg.filter, cfg.gyro, cfg.zoom.roiMargin);
   // gyro-first: every gyro sample moves the aim at once (~5 ms old) instead of waiting for a camera frame
@@ -110,7 +154,7 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
   socket.on('connect', () => {
     $('conn').textContent = 'connected';
     $('darkNote').textContent = '';
-    socket.emit('join', { name, rejoinId: sessionStorage.getItem(ID_KEY) ?? undefined, portal });
+    socket.emit('join', { name, skin, skinPicked, rejoinId: sessionStorage.getItem(ID_KEY) ?? undefined, portal });
   });
   socket.on('disconnect', () => { $('conn').textContent = $('darkNote').textContent = 'reconnecting…'; });
   socket.on('joined', (j) => {

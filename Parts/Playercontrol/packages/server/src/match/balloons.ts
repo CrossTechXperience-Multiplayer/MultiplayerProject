@@ -121,6 +121,11 @@ export class BalloonRound {
     return popped;
   }
 
+  /** Add (or, negative, remove) points, e.g. from hazards and coins. Never below 0. */
+  addPoints(playerId: string, delta: number): void {
+    this.scores.set(playerId, Math.max(0, (this.scores.get(playerId) ?? 0) + delta));
+  }
+
   /** Players sorted by points (ties: whoever reached it first stays ahead). */
   ranking(): { id: string; points: number }[] {
     const reachedAt = new Map<string, number>();
