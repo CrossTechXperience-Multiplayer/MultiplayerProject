@@ -4,7 +4,9 @@ export type JoinMsg = {
   name: string;
   /** Previous player id, to reclaim the player after a reconnect. */ rejoinId?: string;
   /** Signed token from Parts/PlayerPortal (`?portal=` on the phone URL): puts this player's rounds on the leaderboard. */ portal?: string;
-  /** Character picked on the phone (an id from SKINS). Missing or unknown = a default one. */ skin?: string;
+  /** Character on the phone's wheel (an id from SKINS). Missing or unknown = a free one. */ skin?: string;
+  /** true = the player chose it with the arrows; false = the random default the phone showed (swapped for a free one if taken). */
+  skinPicked?: boolean;
 };
 export type JoinedMsg = { id: string; color: string; name: string; skin: string };
 export type JoinErrorMsg = { reason: string };

@@ -13,17 +13,33 @@ export type SkinInfo = {
   rig: boolean;
 };
 
+/** The 10 default skins: the original hero in 10 suit colours (suit + mask recoloured). New characters go after them. */
 export const SKINS: SkinInfo[] = [
-  { id: 'heroes', name: 'Blue', rig: true },
-  // colour variants of the same original hero (suit + mask recoloured)
-  { id: 'hero-green', name: 'Green', rig: true },
-  { id: 'hero-purple', name: 'Purple', rig: true },
-  { id: 'hero-teal', name: 'Teal', rig: true },
+  { id: 'heroes', name: 'Blue Hero', rig: true },
+  { id: 'hero-red', name: 'Red Hero', rig: true },
+  { id: 'hero-orange', name: 'Orange Hero', rig: true },
+  { id: 'hero-gold', name: 'Gold Hero', rig: true },
+  { id: 'hero-lime', name: 'Lime Hero', rig: true },
+  { id: 'hero-green', name: 'Green Hero', rig: true },
+  { id: 'hero-teal', name: 'Teal Hero', rig: true },
+  { id: 'hero-navy', name: 'Navy Hero', rig: true },
+  { id: 'hero-purple', name: 'Purple Hero', rig: true },
+  { id: 'hero-pink', name: 'Pink Hero', rig: true },
 ];
 
 export const isSkin = (id: unknown): id is string => typeof id === 'string' && SKINS.some((s) => s.id === id);
 
-/** Default when a player didn't pick: stable for a player id, so it stays the same after a reconnect. */
+/**
+ * A random skin nobody in `used` wears yet (so new players look different); any random one once all are taken.
+ * rnd() in [0, 1).
+ */
+export function freeSkin(used: ReadonlySet<string>, rnd: () => number = Math.random): string {
+  const free = SKINS.filter((s) => !used.has(s.id));
+  const from = free.length ? free : SKINS;
+  return from[Math.floor(rnd() * from.length)]!.id;
+}
+
+/** Stable pick for a player id (fallback only; joins use freeSkin). */
 export function skinFor(playerId: string): string {
   let h = 0;
   for (const c of playerId) h = (h * 31 + c.charCodeAt(0)) | 0;

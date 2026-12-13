@@ -10,7 +10,15 @@
     <h1>Aim to move</h1>
     <input id="name" maxlength="16" placeholder="Your name" autocomplete="nickname" required />
     <p class="pick">Choose your character</p>
-    <div id="skins" role="radiogroup" aria-label="Choose your character"></div>
+    <div id="wheel" role="group" aria-label="Choose your character">
+      <button id="skinPrev" type="button" aria-label="Previous character">&#8249;</button>
+      <div id="skinView" aria-live="polite">
+        <div id="skinStage"><img id="skinImg" alt="" /></div>
+        <span id="skinName"></span>
+        <span id="skinCount"></span>
+      </div>
+      <button id="skinNext" type="button" aria-label="Next character">&#8250;</button>
+    </div>
     <button>Join</button>
     <p id="error"></p>
   </form>
