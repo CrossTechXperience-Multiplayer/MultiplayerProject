@@ -3,7 +3,8 @@ import { WORLD_H, WORLD_W, type MatchState, type PropState } from '@playercontro
 
 /**
  * Art for the worlds the server can play (see server `match/layouts.ts`). Images live in
- * packages/display/public/worlds/<id>/. floor: covers the map (cropped to 16:9, centred).
+ * packages/display/public/worlds/<id>/. floor: covers the map; make it 16:9 (e.g. 1536x864 or 1920x1080),
+ * other shapes are cropped, centred.
  * props: sprite per prop kind, standing on the footprint the server sends.
  */
 const ART: Record<string, { floor: string; props: Partial<Record<PropState['kind'], string>> }> = {
@@ -35,7 +36,7 @@ export class WorldView {
     if (!id) return;
 
     const floor = this.scene.add.image(WORLD_W / 2, WORLD_H / 2, floorKey(id)).setDepth(-0.5);
-    floor.setScale(Math.max(WORLD_W / floor.width, WORLD_H / floor.height)); // cover: crops top/bottom
+    floor.setScale(Math.max(WORLD_W / floor.width, WORLD_H / floor.height)); // cover (16:9 images fit exactly)
     this.objects.push(floor);
     for (const p of m.props) this.objects.push(this.prop(id, p));
   }
