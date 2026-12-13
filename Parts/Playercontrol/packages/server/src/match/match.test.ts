@@ -196,10 +196,46 @@ describe('Match', () => {
 
     expect(m.status('a', 1)).toMatchObject({ phase: 'lobby', rank: 1, total: res.totals[0]!.total });
 
-    // next round: the crown is up for grabs again
+    // next round: the winner keeps the crown while defending it
     a.motion.teleport(back.portals[0]!.x * WORLD_W, back.portals[0]!.y * WORLD_H);
     run(VOTE.unanimousSeconds + 0.1);
-    expect(m.state()).toMatchObject({ phase: 'intro', crowned: [] });
+    expect(m.state()).toMatchObject({ phase: 'intro', crowned: ['a'] });
+    run(MATCH.introS + MATCH.countdownS + 0.1);
+    expect(m.state()).toMatchObject({ phase: 'play', crowned: ['a'] });
+    run(BALLOON.roundSeconds);
+    expect(m.state()).toMatchObject({ phase: 'results', crowned: [] }); // played again, scored 0: crown gone
+  });
+
+  it('keeps the crown through the next round you play; sitting out keeps it; knockCrown takes it off', () => {
+    const m = new Match(seeded(5));
+    const a = player('a', 0, 0), b = player('b', 0, 0);
+    const portal = m.state().portals[0]!;
+    const dt = 1 / 60;
+    let now = 0;
+    const run = (seconds: number, ps: MatchPlayer[]) => { for (let t = 0; t < seconds; t += dt) { now += dt * 1000; m.step(dt, now, ps); } };
+    const playRound = (ps: MatchPlayer[], scorer: MatchPlayer | null) => {
+      ps.forEach((p) => p.motion.teleport(portal.x * WORLD_W, portal.y * WORLD_H));
+      run(VOTE.unanimousSeconds + 0.1, ps);
+      run(MATCH.introS + MATCH.countdownS + 0.1, ps);
+      if (scorer) {
+        const bl = m.state().balloons[0]!;
+        scorer.motion.teleport(bl.x * WORLD_W, bl.y * WORLD_H + BALLOON.hover);
+        m.step(dt, (now += 16), ps);
+        scorer.motion.teleport(MATCH.spawn.x, MATCH.spawn.y + 200); // away from the other balloons
+      }
+      run(BALLOON.roundSeconds, ps);
+      expect(m.state().phase).toBe('results');
+      run(MATCH.resultsS + 0.1, ps);
+    };
+    playRound([a, b], a);
+    expect(m.state().crowned).toEqual(['a']);
+    playRound([b], b); // a sits this one out: keeps the crown, b wins one too
+    expect([...m.state().crowned].sort()).toEqual(['a', 'b']);
+    expect(m.knockCrown('a')).toBe(true);
+    expect(m.knockCrown('a')).toBe(false);
+    expect(m.state().crowned).toEqual(['b']);
+    m.removePlayer('b'); // gone for good: crown gone too
+    expect(m.state().crowned).toEqual([]);
   });
 
   it('crowns everyone tied on top, nobody with 0 points', () => {

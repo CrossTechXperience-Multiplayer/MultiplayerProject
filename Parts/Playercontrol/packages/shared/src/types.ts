@@ -41,7 +41,10 @@ export type MatchState = {
   /** This round, best first (play and results). */
   scores: RoundScore[];
   totals: TotalScore[];
-  /** Winners of the last round (most points, ties all win, 0 points never): they wear a crown until the next round starts. */
+  /**
+   * Who wears a crown: a round's winners (most points, ties all win, 0 points never) keep it through the next round
+   * they play, until that round ends. Can be knocked off earlier (Match.knockCrown).
+   */
   crowned: string[];
 };
 

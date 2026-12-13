@@ -40,7 +40,10 @@ export class Match {
   onRoundEnd: ((result: RoundResult) => void) | null = null;
   private startedAt = 0;
   private names = new Map<string, { name: string; color: string }>(); // last known, for players who left mid-round
-  /** Last round's winners (crown), from the results until the next round starts. */
+  /**
+   * Who wears a crown: the winners of a round keep it through the next round they play (to defend it), until that
+   * round ends; then that round's winners get it. Players who sit a round out keep theirs. `knockCrown` takes one off.
+   */
   private crowned: string[] = [];
 
   constructor(private rnd: () => number = Math.random) {
@@ -57,7 +60,6 @@ export class Match {
         if (winner) {
           this.world = winner;
           this.round = null;
-          this.crowned = []; // the crown is up for grabs again
           this.enter('intro', MATCH.introS, players);
         }
         return [];
@@ -95,6 +97,14 @@ export class Match {
   /** A player is gone for good (grace period over). */
   removePlayer(id: string): void {
     this.scoreboard.remove(id);
+    this.knockCrown(id);
+  }
+
+  /** Knock a player's crown off (e.g. later: getting hit). Returns whether they had one. */
+  knockCrown(id: string): boolean {
+    const had = this.crowned.includes(id);
+    this.crowned = this.crowned.filter((c) => c !== id);
+    return had;
   }
 
   state(): MatchState {
@@ -152,7 +162,9 @@ export class Match {
       scores: scores.map(({ playerId, name, points }) => ({ playerId, name, points })), pops: [...this.round!.pops],
     };
     this.scoreboard.recordRound(result, new Map(scores.map((s) => [s.playerId, s.color])));
-    this.crowned = roundWinners(result.scores);
+    // crowns of this round's players are decided by this round; those who sat it out keep theirs
+    const played = new Set(result.scores.map((s) => s.playerId));
+    this.crowned = [...new Set([...this.crowned.filter((id) => !played.has(id)), ...roundWinners(result.scores)])];
     this.onRoundEnd?.(result);
     this.enter('results', MATCH.resultsS);
   }

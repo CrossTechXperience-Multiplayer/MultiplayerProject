@@ -129,11 +129,29 @@ export class CharacterView {
         this.scene.tweens.add({ targets: s, x: s.x + Math.cos(a) * 55, y: s.y + Math.sin(a) * 40, alpha: 0, duration: 650, ease: 'Quad.Out', onComplete: () => s.destroy() });
       }
     } else {
-      this.scene.tweens.add({ targets: this.crown, scale: 0, duration: 250, ease: 'Back.In', onComplete: () => this.crown.setVisible(false) });
+      this.crown.setVisible(false).setScale(0);
+      this.tumbleCrown();
     }
     const lift = on ? 30 : 0;
     this.label.setY(-this.top - lift);
     this.lostIcon.setY(-this.top - 24 - lift);
+  }
+
+  /** The crown flies off the head (knocked off or lost): arcs sideways spinning, bounces on the floor, fades. */
+  private tumbleCrown() {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const x = this.root.x, y = this.root.y - this.top + 12;
+    const c = CharacterView.buildCrown(this.scene).setPosition(x, y).setDepth(this.root.depth + 1);
+    const land = this.root.y + 6;
+    this.scene.tweens.add({ targets: c, x: x + side * 90, angle: side * 300, duration: 650, ease: 'Linear' });
+    this.scene.tweens.chain({
+      targets: c,
+      tweens: [
+        { y: y - 45, duration: 200, ease: 'Quad.Out' },
+        { y: land, duration: 450, ease: 'Bounce.Out', onComplete: () => { c.setDepth(land); } },
+        { alpha: 0, duration: 450, delay: 500, onComplete: () => c.destroy() },
+      ],
+    });
   }
 
   /** Gold crown, ~46 x 30 px, origin at the bottom centre of its band. */
