@@ -34,10 +34,8 @@ describe('Mystery chests',()=>{
   it('uses the 40/35/25 split and all interval bands',()=>{
     const rolls=Array.from({length:100},(_,i)=>rewardFor(i/100));
     expect(['ice','bat','thief'].map(k=>rolls.filter(r=>r===k).length)).toEqual([40,35,25]);
-    for (const [n,min] of [[2,5],[3,4],[4,4],[5,3],[6,3],[7,2.5],[8,2.5],[9,2],[12,2]] as const) {
-      expect(interval(n,0)).toBe(min*1000);
-      expect(interval(n,.999)).toBeCloseTo(min*1000+999);
-    }
+    expect(Array.from({length:12},(_,i)=>interval(i+1)/1000))
+      .toEqual([10,10,8,8,8,6,6,5,5,5,4,4]);
   });
   it('spawns on open ground, expires after six seconds and stops in the final three seconds',()=>{
     const {powers,players,tick,props}=setup();
@@ -50,19 +48,19 @@ describe('Mystery chests',()=>{
     tick(9000);expect(powers.state().chests.some(c=>c.id===chest.id)).toBe(false);
     tick(42000);expect(powers.state().chests).toHaveLength(0);
   });
-  it('fires at the nearest opponent and breaks ice after exactly 1500 ms',()=>{
+  it('fires at the nearest opponent and breaks ice after exactly 2500 ms',()=>{
     const {powers,players,tick,open}=setup();
     open(3000,.1);
     const shot=powers.state().shots[0]!;
     const target=players.slice(1).sort((a,b)=>floorDist(a.pos,shot)-floorDist(b.pos,shot))[0]!;
     target.pos={x:shot.x+10,y:shot.y};
     tick(3510);
-    expect(powers.locked(target.id,5009)).toBe(true);
-    tick(5010);expect(powers.locked(target.id,5010)).toBe(false);
+    expect(powers.locked(target.id,6009)).toBe(true);
+    tick(6010);expect(powers.locked(target.id,6010)).toBe(false);
     expect(powers.status(target.id)).toBe('Protected');
     expect(powers.state().events.at(-1)?.kind).toBe('break');
-    tick(7009);expect(powers.status(target.id)).toBe('Protected');
-    tick(7010);expect(powers.status(target.id)).toBeUndefined();
+    tick(8009);expect(powers.status(target.id)).toBe('Protected');
+    tick(8010);expect(powers.status(target.id)).toBeUndefined();
   });
   it('lets a solo player collect and keeps the reward until an opponent joins',()=>{
     const {powers,players,open,tick,round}=setup();
@@ -91,20 +89,21 @@ describe('Mystery chests',()=>{
         expect(props.every(p=>floorDist(c,p)>p.r+80)).toBe(true);
       }
     }
-    expect(spawned.size).toBeGreaterThanOrEqual(6);
+    expect(spawned.size).toBe(Math.ceil(39000/interval(count)));
   });
   it('holds a bat until one hit, blocking another pickup',()=>{
     const {powers,players,tick,open}=setup();
     open(3000,.5);expect(powers.status('A')).toBe('Magic Bat');
-    tick(8300);
+    tick(11000);
     const c=powers.state().chests[0]!;
-    players[0]!.pos={x:c.x,y:c.y};tick(8310);
+    players[0]!.pos={x:c.x,y:c.y};tick(11010);
     expect(powers.state().chests[0]?.opened).toBeUndefined();
-    players[1]!.pos={x:c.x+100,y:c.y};tick(8320);
+    players[1]!.pos={x:c.x+100,y:c.y};tick(11020);
     expect(powers.status('A')).toBeUndefined();
     expect(powers.status('B')).toBe('Stunned');
-    tick(9820);expect(powers.status('B')).toBe('Protected');
-    tick(11820);expect(powers.status('B')).toBeUndefined();
+    tick(13519);expect(powers.status('B')).toBe('Stunned');
+    tick(13520);expect(powers.status('B')).toBe('Protected');
+    tick(15520);expect(powers.status('B')).toBeUndefined();
   });
   it.each([0,1,2,3,7])('steals only available points from the best opponent with %i points',points=>{
     const {powers,round,open}=setup();

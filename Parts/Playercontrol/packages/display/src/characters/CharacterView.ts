@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { MOTION, VIEW, WALK_THRESHOLD, type Vec } from '@playercontrol/shared';
+import { POWER_LOCK_MS, MOTION, VIEW, WALK_THRESHOLD, type Vec } from '@playercontrol/shared';
 import { getRig, partKey, skinKey, type RigPivots } from './skins.ts';
 
 /** Lumora brand colours. */
@@ -214,7 +214,7 @@ export class CharacterView {
     this.walkTime = 0;
     this.body.setPosition(0,0).setRotation(0).setScale(this.facing,1);
     if (kind === 'bat') {
-      const fall = Math.min(1,elapsed/190,(1500-elapsed)/200);
+      const fall = Math.min(1,elapsed/190,(POWER_LOCK_MS-elapsed)/200);
       this.body.x = direction*fall*19;
       this.body.rotation = direction*fall*(.38+.63*Math.sin(Math.min(1,elapsed/350)*Math.PI));
       this.body.scaleY = 1-.34*fall;

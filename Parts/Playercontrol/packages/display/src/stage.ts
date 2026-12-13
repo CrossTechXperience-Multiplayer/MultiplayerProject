@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { WORLD_H, WORLD_W, type HighscoresMsg, type MatchState, type PlayerState, type PopMsg } from '@playercontrol/shared';
+import { POWER_LOCK_MS, WORLD_H, WORLD_W, type HighscoresMsg, type MatchState, type PlayerState, type PopMsg } from '@playercontrol/shared';
 import { CharacterView } from './characters/CharacterView.ts';
 import { preloadSkins, skinFor } from './characters/skins.ts';
 import { GameView } from './gameView.ts';
@@ -86,7 +86,7 @@ export class StageScene extends Phaser.Scene {
         dt,
         now,
       );
-      view.powerPose(lock?.kind, lock && powers ? 1500 + powers.now - lock.until : 0, lock?.direction);
+      view.powerPose(lock?.kind, lock && powers ? POWER_LOCK_MS + powers.now - lock.until : 0, lock?.direction);
       view.setCrown(crowned.has(p.id));
     }
     this.powers.update(this.feed.match(),this.views,dt);

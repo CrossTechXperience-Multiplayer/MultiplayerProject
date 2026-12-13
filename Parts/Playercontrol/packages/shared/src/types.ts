@@ -24,6 +24,7 @@ export type BalloonState = { id: number; x: number; y: number; r: number; kind: 
 export type PropState = { kind: 'bush'; x: number; y: number; r: number };
 export type RoundScore = { playerId: string; name: string; color: string; points: number };
 export type Reward = 'ice' | 'bat' | 'thief';
+export const POWER_LOCK_MS = 2500;
 export type Lock = { kind: 'ice' | 'bat'; until: number; direction: number };
 export type PowerEvent = {
   id: number; at: number; kind: Reward | 'open' | 'break' | 'launch';

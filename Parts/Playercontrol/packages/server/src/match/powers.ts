@@ -1,4 +1,4 @@
-import { MARKER_KEEPOUT, WALK_BOUNDS, type Lock, type PowerEvent, type PowerState, type Reward, type Vec } from '@playercontrol/shared';
+import { POWER_LOCK_MS, MARKER_KEEPOUT, WALK_BOUNDS, type Lock, type PowerEvent, type PowerState, type Reward, type Vec } from '@playercontrol/shared';
 import { BALLOON, type BalloonRound, type RoundPlayer } from './balloons.ts';
 import type { Prop } from './layouts.ts';
 import { floorDist, shuffled } from './floor.ts';
@@ -6,9 +6,12 @@ import { floorDist, shuffled } from './floor.ts';
 type Chest = Vec & { id: number; born: number; opened?: number; owner?: string };
 type Shot = Vec & { id: number; owner: string; target: string; angle: number; last: number };
 export const rewardFor = (roll: number): Reward => roll < .4 ? 'ice' : roll < .75 ? 'bat' : 'thief';
-export function interval(count: number, roll: number) {
-  const min = count <= 2 ? 5 : count <= 4 ? 4 : count <= 6 ? 3 : count <= 8 ? 2.5 : 2;
-  return (min + roll) * 1000;
+export function interval(count: number) {
+  if (count <= 2) return 10000;
+  if (count <= 5) return 8000;
+  if (count <= 7) return 6000;
+  if (count <= 10) return 5000;
+  return 4000;
 }
 
 export class Powers {
@@ -57,28 +60,26 @@ export class Powers {
     const priority = shuffled(players,this.rnd).filter(p => !this.held.has(p.id) && !this.locked(p.id,this.now))
       .sort((a,b) => (this.pickups.get(a.id) ?? 0) - (this.pickups.get(b.id) ?? 0));
     const bounds = WALK_BOUNDS;
-    const batch = count >= 9 ? 2 : count >= 6 && this.rnd() < .32 ? 2 : 1;
-    for (let n = 0; n < batch && this.chests.filter(c => !c.owner).length < limit; n++) {
-      const candidates: Vec[] = [];
-      for (let i=0; i<36; i++) {
-        const x = bounds.minX + 55 + this.rnd() * (bounds.maxX - bounds.minX - 110);
-        const y = bounds.minY + 45 + this.rnd() * (bounds.maxY - bounds.minY - 90);
-        const pos = { x,y };
-        if (MARKER_KEEPOUT.some(r => x > r.minX-55 && x < r.maxX+55 && y > r.minY-50 && y < r.maxY+50)) continue;
-        if (props.some(p => floorDist(p,pos) < p.r+85) || players.some(p => floorDist(p.pos,pos)<145)) continue;
-        if (this.chests.some(c => floorDist(c,pos)<170) || round.balloons.some(b => Math.hypot(x-b.x,y-40-b.y)<95)) continue;
-        candidates.push(pos);
-      }
-      const focus = priority[n];
-      if (focus) candidates.sort((a,b) => floorDist(a,focus.pos)-floorDist(b,focus.pos));
-      if (candidates[0]) this.chests.push({ ...candidates[0], born:this.now, id:++this.serial });
+    if (this.chests.filter(c => !c.owner).length >= limit) return;
+    const candidates: Vec[] = [];
+    for (let i=0; i<36; i++) {
+      const x = bounds.minX + 55 + this.rnd() * (bounds.maxX - bounds.minX - 110);
+      const y = bounds.minY + 45 + this.rnd() * (bounds.maxY - bounds.minY - 90);
+      const pos = { x,y };
+      if (MARKER_KEEPOUT.some(r => x > r.minX-55 && x < r.maxX+55 && y > r.minY-50 && y < r.maxY+50)) continue;
+      if (props.some(p => floorDist(p,pos) < p.r+85) || players.some(p => floorDist(p.pos,pos)<145)) continue;
+      if (this.chests.some(c => floorDist(c,pos)<170) || round.balloons.some(b => Math.hypot(x-b.x,y-40-b.y)<95)) continue;
+      candidates.push(pos);
     }
+    const focus = priority[0];
+    if (focus) candidates.sort((a,b) => floorDist(a,focus.pos)-floorDist(b,focus.pos));
+    if (candidates[0]) this.chests.push({ ...candidates[0], born:this.now, id:++this.serial });
   }
 
   private eligible(id: string) { return (this.immune.get(id) ?? 0) <= this.now; }
   private hit(kind: Lock['kind'], owner: string, victim: RoundPlayer, direction: number) {
     if (!this.eligible(victim.id)) return;
-    const until = this.now + 1500;
+    const until = this.now + POWER_LOCK_MS;
     this.locks.set(victim.id, { kind, until, direction });
     this.immune.set(victim.id, until + 2000);
     this.emit(kind, owner, victim.pos, victim.id);
@@ -152,7 +153,7 @@ export class Powers {
     }
     if (players.length>0 && now>=this.next && now-this.start<(BALLOON.roundSeconds-3)*1000) {
       this.spawn(players,round,props);
-      this.next = now+interval(players.length,this.rnd());
+      this.next = now+interval(players.length);
     }
   }
 }
