@@ -11,7 +11,10 @@ const FONT = 'system-ui, sans-serif';
 const DEPTH = 20_000;
 const FOLLOW = 22; // 1/s: how fast the drawn pointer catches up (smooths jitter, still feels direct)
 const FADE = 6; // 1/s
-const ARROW = { dist: 58, len: 26, half: 15, fadeNear: 70, fadeFar: 160 }; // world px
+/** Arrow (world px, on the floor): starts `dist` in front of the feet; length grows with the distance to the pointer. */
+const ARROW = { dist: 58, minLen: 22, maxLen: 90, perPx: 0.1, fadeNear: 70, fadeFar: 160 };
+/** Dashed line from the arrow tip to the pointer ring; dashes flow toward the pointer. */
+const LINE = { dash: 14, gap: 10, speed: 60, ringGap: 28 }; // px, px/s
 
 type View = { ring: Phaser.GameObjects.Container; arrow: Phaser.GameObjects.Graphics; x: number; y: number; alpha: number };
 const hex = (c: string) => parseInt(c.slice(1), 16);
@@ -65,11 +68,30 @@ export class PointerView {
     if (a <= 0.01) return;
     const ux = dx / d, uy = dy / d, nx = -uy, ny = ux;
     const floor = (u: number, w: number) => ({ x: fx + ux * u + nx * w, y: fy + (uy * u + ny * w) * VIEW.squash });
-    const tip = floor(ARROW.dist + ARROW.len, 0), l = floor(ARROW.dist, -ARROW.half), r = floor(ARROW.dist, ARROW.half);
-    const notch = floor(ARROW.dist + ARROW.len * 0.3, 0);
+    const len = Phaser.Math.Clamp(ARROW.minLen + d * ARROW.perPx, ARROW.minLen, ARROW.maxLen); // further = longer
+    const half = Phaser.Math.Clamp(10 + len * 0.25, 12, 26);
+    const tip = floor(ARROW.dist + len, 0), l = floor(ARROW.dist, -half), r = floor(ARROW.dist, half);
+    const notch = floor(ARROW.dist + len * 0.3, 0);
     const pts = [tip, l, notch, r].map((q) => new Phaser.Math.Vector2(q.x, q.y));
     g.setDepth(fy - 0.5); // on the floor, just under this character
+    this.drawLine(g, tip.x, tip.y, v.x, v.y, hex(p.color), a);
     g.fillStyle(hex(p.color), 0.9 * a).fillPoints(pts, true);
     g.lineStyle(3, 0x03070c, 0.55 * a).strokePoints(pts, true);
+  }
+
+  /** Dashed line from (x0, y0) to just before the ring at (x1, y1), dashes moving toward the ring. */
+  private drawLine(g: Phaser.GameObjects.Graphics, x0: number, y0: number, x1: number, y1: number, color: number, a: number): void {
+    const dx = x1 - x0, dy = y1 - y0, total = Math.hypot(dx, dy) - LINE.ringGap;
+    if (total <= LINE.dash) return;
+    const ux = dx / (total + LINE.ringGap), uy = dy / (total + LINE.ringGap);
+    const step = LINE.dash + LINE.gap;
+    const offset = ((this.scene.time.now / 1000) * LINE.speed) % step;
+    for (let s = offset - step; s < total; s += step) {
+      const from = Math.max(0, s), to = Math.min(total, s + LINE.dash);
+      if (to <= from) continue;
+      const ax = x0 + ux * from, ay = y0 + uy * from, bx = x0 + ux * to, by = y0 + uy * to;
+      g.lineStyle(7, 0x03070c, 0.35 * a).lineBetween(ax, ay, bx, by); // dark edge so it reads on any floor
+      g.lineStyle(4, color, 0.85 * a).lineBetween(ax, ay, bx, by);
+    }
   }
 }
