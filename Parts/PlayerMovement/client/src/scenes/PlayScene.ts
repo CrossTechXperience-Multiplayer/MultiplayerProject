@@ -65,6 +65,7 @@ export abstract class PlayScene extends Phaser.Scene {
 
     const kb = this.input.keyboard!;
     kb.on('keydown-M', () => this.toggleMousePlayer());
+    kb.on('keydown-SPACE', () => this.views.forEach((v) => v.jump('big'))); // test the jump
     kb.on('keydown-D', () => (this.showDebug = !this.showDebug));
     kb.on('keydown-J', () => (SIM.jitterPx = SIM.jitterPx ? 0 : 14));
     kb.on('keydown-K', () => (SIM.dropouts = !SIM.dropouts));
@@ -92,6 +93,7 @@ export abstract class PlayScene extends Phaser.Scene {
       this.sampleAccum -= step;
       if (this.traveling) continue; // freeze input during the portal transition
       for (const p of session.players) {
+        if ((p.stunnedUntil ?? 0) > now) continue; // stunned: ignore the phone for now
         const t = p.source.sample(now);
         if (t) p.motion.setTarget(clamp(t.x, this.bounds.minX, this.bounds.maxX), clamp(t.y, this.bounds.minY, this.bounds.maxY), now);
       }
@@ -99,6 +101,7 @@ export abstract class PlayScene extends Phaser.Scene {
 
     const motions = session.players.map((p) => p.motion);
     for (const p of session.players) {
+      if ((p.stunnedUntil ?? 0) > now) p.motion.teleport(p.motion.pos.x, p.motion.pos.y); // frozen in place
       p.motion.update(dt, separation(p.motion, motions), this.bounds);
       resolveObstacles(p.motion, this.obstacles);
     }
@@ -179,7 +182,7 @@ export abstract class PlayScene extends Phaser.Scene {
     this.hud.setText(
       [
         `players: ${session.players.length}   ·   ${Math.round(this.game.loop.actualFps)} fps${status ? '   ·   ' + status : ''}`,
-        `[M] mouse test player  [P] skip/open portal  [F] fullscreen`,
+        `[M] mouse test player  [Space] jump  [P] skip/open portal  [F] fullscreen`,
         `[J] jitter: ${on(SIM.jitterPx > 0)}  [K] dropouts: ${on(SIM.dropouts)}  [D] debug: ${on(this.showDebug)}`,
       ].join('\n'),
     );

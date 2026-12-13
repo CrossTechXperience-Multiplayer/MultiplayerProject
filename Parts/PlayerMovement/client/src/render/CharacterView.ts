@@ -16,9 +16,12 @@ const ANIM = {
   idleSway: 0.03, // gentle side-to-side sway when standing (rad)
   springK: 320, // squash spring stiffness
   springDamp: 13, // squash spring damping
-  hopHeight: 16, // happy hop on arrival (px)
-  hopTime: 0.36, // s
-  hopAfterWalk: 0.8, // only hop after walking at least this long (s)
+  hopAfterWalk: 0.8, // small hop on arrival, only after walking at least this long (s)
+  runFrom: 0.65, // above this fraction of max speed the walk blends into a run
+  jump: {
+    hop: { height: 16, time: 0.36, crouch: 0 }, // little arrival hop
+    big: { height: 46, time: 0.62, crouch: 0.14 }, // celebration jump (e.g. after popping a balloon)
+  },
   dustSpeed: 140, // dust puffs at footsteps above this speed (px/s)
 };
 
@@ -65,10 +68,15 @@ export class CharacterView {
   private walkTime = 0; // how long we've been walking without stopping
   private sq = 0; // squash/stretch spring (negative = squashed)
   private sqVel = 0;
-  private hopT = -1; // 0..1 while doing the arrival hop, -1 otherwise
+  private jumpT = -1; // 0..1 while jumping, -1 otherwise
+  private jumpKind: keyof typeof ANIM.jump = 'hop';
+  private queuedJump: keyof typeof ANIM.jump | null = null;
+  private tuck = 0; // rig: how much the legs are tucked up (0..1), eased
+  private run = 0; // 0 = walk, 1 = full run, eased
   private nextBlinkAt = 0;
   private blinkUntil = 0;
-  private time = Math.random() * 1000; // offset so characters don't breathe in sync
+  private time = Math.random() * 1000;
+  private hurtUntil = 0; // offset so characters don't breathe in sync
 
   constructor(scene: Phaser.Scene, color: number, name: string, skin?: string) {
     this.scene = scene;
@@ -159,11 +167,16 @@ export class CharacterView {
     // --- state changes: start = little stretch, stop = squash (or a happy hop after a real walk)
     if (walking && this.lastState === 'idle') {
       this.sqVel += 2.2;
-      this.hopT = -1;
+      if (this.jumpT >= 0 && this.jumpKind === 'hop') this.jumpT = -1; // cancel the small hop, not a big jump
     }
     if (!walking && this.lastState === 'walk') {
-      if (this.walkTime > ANIM.hopAfterWalk) this.hopT = 0;
+      if (this.walkTime > ANIM.hopAfterWalk) this.jump('hop');
       else this.sqVel -= 3;
+    }
+    if (this.queuedJump && this.jumpT < 0) {
+      this.jumpKind = this.queuedJump;
+      this.queuedJump = null;
+      this.jumpT = 0;
     }
     this.walkTime = walking ? this.walkTime + dt : 0;
     this.lastState = state;
@@ -176,26 +189,38 @@ export class CharacterView {
     if (walking) this.walkPhase += speed * dt * ANIM.strideRadPerPx;
     const step = walking ? Math.sin(this.walkPhase) : 0;
     const stepIdx = Math.floor(this.walkPhase / Math.PI);
+    // --- run: above runFrom the walk turns into a run (bigger steps, more lean, more dust)
+    const runTarget = walking ? Phaser.Math.Clamp((speedNorm - ANIM.runFrom) / (1 - ANIM.runFrom), 0, 1) : 0;
+    this.run += (runTarget - this.run) * (1 - Math.exp(-6 * dt));
+    const run = this.run;
+
     if (stepIdx !== this.lastStep) {
       this.lastStep = stepIdx;
-      if (speed > ANIM.dustSpeed) this.puff(m, stepIdx % 2 ? 12 : -12, 1);
+      if (speed > ANIM.dustSpeed) this.puff(m, stepIdx % 2 ? 12 : -12, run > 0.5 ? 2 : 1);
     }
 
-    const hopPx = this.mode === 'rig' ? 4 : this.mode === 'sprite' ? 11 : 7;
+    const hopPx = (this.mode === 'rig' ? 4 : this.mode === 'sprite' ? 11 : 7) * (1 + run * 0.8);
     const bob = walking ? Math.abs(step) * hopPx * Math.max(0.4, speedNorm) : 0;
 
-    // --- arrival hop
+    // --- jumps: crouch (anticipation) -> take off -> air -> land with a squash and dust
     let hopY = 0;
-    if (this.hopT >= 0) {
-      this.hopT += dt / ANIM.hopTime;
-      if (this.hopT >= 1) {
-        this.hopT = -1;
-        this.sqVel -= 3.4; // land with a squash
-        this.puff(m, -14, 1);
-        this.puff(m, 14, 1);
+    let airborne = false;
+    if (this.jumpT >= 0) {
+      const J = ANIM.jump[this.jumpKind];
+      this.jumpT += dt / J.time;
+      const c = J.crouch;
+      if (this.jumpT >= 1) {
+        this.jumpT = -1;
+        this.sqVel -= this.jumpKind === 'big' ? 4.5 : 3.4; // land with a squash
+        this.puff(m, -14, this.jumpKind === 'big' ? 2 : 1);
+        this.puff(m, 14, this.jumpKind === 'big' ? 2 : 1);
+      } else if (this.jumpT < c) {
+        this.sq = Math.min(this.sq, -0.16 * Math.sin((this.jumpT / c) * Math.PI * 0.5)); // crouch down
       } else {
-        hopY = Math.sin(this.hopT * Math.PI) * ANIM.hopHeight;
-        if (this.hopT < 0.15) this.sq = Math.max(this.sq, 0.06); // stretch on take-off
+        const a = (this.jumpT - c) / (1 - c); // 0..1 through the air
+        hopY = Math.sin(a * Math.PI) * J.height;
+        airborne = true;
+        if (a < 0.2) this.sq = Math.max(this.sq, 0.1 * (1 - a / 0.2)); // stretch on take-off
       }
     }
 
@@ -205,8 +230,8 @@ export class CharacterView {
     const sq = Phaser.Math.Clamp(this.sq, -0.22, 0.18);
 
     // --- lean into movement, wobble per step, sway when idle
-    this.lean += ((m.vel.x / MOTION.maxSpeed) * ANIM.lean - this.lean) * (1 - Math.exp(-8 * dt));
-    const wobble = walking ? step * (this.mode === 'traveller' ? 0.13 : 0.06) * speedNorm : 0;
+    this.lean += ((m.vel.x / MOTION.maxSpeed) * ANIM.lean * (1 + run * 0.7) - this.lean) * (1 - Math.exp(-8 * dt));
+    const wobble = walking ? step * (this.mode === 'traveller' ? 0.13 : 0.06) * speedNorm * (1 + run * 0.5) : 0;
     const sway = walking ? 0 : Math.sin(this.time * 1.4) * ANIM.idleSway;
     const breathe = walking ? 0 : Math.sin(this.time * 2.4) * 0.02;
 
@@ -220,27 +245,33 @@ export class CharacterView {
     // shadow shrinks as the body goes up
     this.shadow.setScale(Math.max(0.5, 1 - (bob + hopY) * 0.018));
 
-    if (this.mode === 'rig') this.animateRig(step, speedNorm, walking, wobble, dt);
+    if (this.mode === 'rig') this.animateRig(step, speedNorm, walking && !airborne, wobble, run, airborne, dt);
     if (this.mode === 'traveller') this.animateTraveller(m, step, walking, nowMs);
 
     // --- signal lost: fade a little and show a hint, so the player knows to point at the screen again
     const lost = m.signalLost(nowMs);
     this.lostIcon.setVisible(lost);
-    this.body.setAlpha(lost ? 0.6 : 1);
+    // just hit: blink while the player is safe from another hit
+    const hurt = nowMs < this.hurtUntil && Math.floor(nowMs / 90) % 2 === 0;
+    this.body.setAlpha(hurt ? 0.3 : lost ? 0.6 : 1);
   }
 
-  private animateRig(step: number, speedNorm: number, walking: boolean, wobble: number, dt: number) {
+  private animateRig(step: number, speedNorm: number, walking: boolean, wobble: number, run: number, airborne: boolean, dt: number) {
     const ease = 1 - Math.exp(-20 * dt);
-    const lift = ANIM.legLift * Math.max(0.5, speedNorm);
+    const lift = ANIM.legLift * Math.max(0.5, speedNorm) * (1 + run * 0.6);
+    const swing = ANIM.legSwing * (1 + run * 0.8);
     const upL = walking ? Math.max(0, step) : 0;
     const upR = walking ? Math.max(0, -step) : 0;
+    // in the air both feet tuck up and slightly inward
+    this.tuck += ((airborne ? 1 : 0) - this.tuck) * (1 - Math.exp(-16 * dt));
+    const tuckY = this.tuck * ANIM.legLift * 1.3;
     const legL = this.legL!;
     const legR = this.legR!;
     const head = this.head!;
-    legL.y += (this.legBaseY - upL * lift - legL.y) * ease;
-    legR.y += (this.legBaseY - upR * lift - legR.y) * ease;
-    legL.rotation += (upL * ANIM.legSwing - legL.rotation) * ease;
-    legR.rotation += (-upR * ANIM.legSwing - legR.rotation) * ease;
+    legL.y += (this.legBaseY - upL * lift - tuckY - legL.y) * ease;
+    legR.y += (this.legBaseY - upR * lift - tuckY - legR.y) * ease;
+    legL.rotation += (upL * swing - this.tuck * 0.18 - legL.rotation) * ease;
+    legR.rotation += (-upR * swing + this.tuck * 0.18 - legR.rotation) * ease;
     // the head trails the body: counter-rotates a little and dips on each step
     // (never moves up from its rest spot, so no gap opens under the chin)
     const headTilt = walking ? -wobble * 0.9 : Math.sin(this.time * 0.9) * 0.035;
@@ -281,6 +312,25 @@ export class CharacterView {
         onComplete: () => p.destroy(),
       });
     }
+  }
+
+  /**
+   * Make the character jump. 'big' = celebration jump with a crouch first, 'hop' = small hop.
+   * A jump asked for while already jumping starts right after the current one lands.
+   */
+  jump(kind: keyof typeof ANIM.jump = 'big') {
+    if (this.jumpT < 0) {
+      this.jumpKind = kind;
+      this.jumpT = 0;
+    } else if (kind === 'big') {
+      this.queuedJump = 'big';
+    }
+  }
+
+  /** Blink until this scene time (ms), after a hazard hit. */
+  hurt(untilMs: number) {
+    this.hurtUntil = untilMs;
+    this.sqVel -= 4; // knocked flat for a moment
   }
 
   destroy() {
