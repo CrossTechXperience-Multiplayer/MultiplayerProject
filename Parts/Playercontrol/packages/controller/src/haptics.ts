@@ -8,14 +8,14 @@ export type BuzzKind = FeelKind | 'tick' | 'go' | 'lost';
 
 /** Vibration patterns in ms: on, off, on, ... */
 export const PATTERNS: Record<BuzzKind, number[]> = {
-  pop: [30],
-  gold: [40, 60, 40],
+  pop: [70], // short taps (< ~50 ms) are barely felt on many phones
+  gold: [90, 50, 90, 50, 120],
   crown: [80, 60, 80, 60, 220],
   uncrown: [60, 120, 60],
   stun: [400],
-  tick: [25],
+  tick: [40],
   go: [250],
-  lost: [15, 80, 15],
+  lost: [40, 80, 40],
 };
 
 let enabled = true;
