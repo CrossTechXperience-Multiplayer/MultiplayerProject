@@ -5,6 +5,7 @@ import { preloadSkins, skinFor } from './characters/skins.ts';
 import { GameView } from './gameView.ts';
 import { HighscoreView } from './highscoreView.ts';
 import { LeaveView } from './leaveView.ts';
+import { PointerView } from './pointerView.ts';
 import { preloadWorlds } from './worldView.ts';
 import { preloadBalloons } from './balloonView.ts';
 
@@ -20,6 +21,7 @@ export class StageScene extends Phaser.Scene {
   private matchView!: GameView;
   private highscores!: HighscoreView;
   private leave!: LeaveView;
+  private pointers!: PointerView;
 
   constructor(private feed: StageFeed) {
     super('stage');
@@ -41,6 +43,7 @@ export class StageScene extends Phaser.Scene {
     this.matchView = new GameView(this);
     this.highscores = new HighscoreView(this);
     this.leave = new LeaveView(this);
+    this.pointers = new PointerView(this);
   }
 
   update(_time: number, deltaMs: number): void {
@@ -70,6 +73,7 @@ export class StageScene extends Phaser.Scene {
     if (board) this.highscores.setBoard(board);
     this.highscores.update(this.feed.match(), this.feed.players(), this.views, now);
     this.leave.update(this.feed.match(), this.feed.players());
+    this.pointers.update(this.feed.players(), dt);
     for (const [id, view] of this.views) {
       if (seen.has(id)) continue;
       this.views.delete(id);

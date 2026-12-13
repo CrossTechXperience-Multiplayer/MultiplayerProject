@@ -72,6 +72,22 @@ describe('Game', () => {
   });
 });
 
+describe('aim pointer', () => {
+  it('sends the raw aim point while fresh, none when stale or disconnected', () => {
+    const g = new Game(opts);
+    g.join('a', { name: 'A' }, 0);
+    expect(g.snapshot(0).players[0]).toMatchObject({ ax: null, ay: null });
+    g.aim('a', { x: 0.02, y: 0.03, conf: 1, t: 0 }, 100); // on a marker: the walk target moves off it, the pointer doesn't
+    expect(g.snapshot(200).players[0]).toMatchObject({ ax: 0.02, ay: 0.03 });
+    g.aim('a', { x: 2, y: -1, conf: 1, t: 0 }, 300);
+    expect(g.snapshot(300).players[0]).toMatchObject({ ax: 1, ay: 0 }); // clamped
+    expect(g.snapshot(300 + opts.aimTimeoutMs + 1).players[0]).toMatchObject({ ax: null, ay: null }); // stale
+    g.aim('a', { x: 0.5, y: 0.5, conf: 1, t: 0 }, 2000);
+    g.disconnect('a', 2000);
+    expect(g.snapshot(2000).players[0]).toMatchObject({ ax: null, ay: null });
+  });
+});
+
 describe('leave field', () => {
   const centre = { x: (LEAVE.x + LEAVE.w / 2) / WORLD_W, y: (LEAVE.y + LEAVE.h / 2) / WORLD_H };
   /** Aim at (x, y) and step for `seconds`; returns the time t afterwards. */

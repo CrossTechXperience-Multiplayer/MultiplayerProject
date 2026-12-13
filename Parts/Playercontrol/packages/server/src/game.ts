@@ -27,6 +27,8 @@ type Player = {
   portalId: string | null;
   /** Seconds stood on the lobby's leave field (resets when stepping off). */
   leaveT: number;
+  /** Last raw aim point (map space, clamped 0..1), for the display's pointer. */
+  aimAt: { x: number; y: number } | null;
 };
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -81,6 +83,7 @@ export class Game {
       lastAimAt: -Infinity, socketId, leftAt: null,
       portalId: this.opts.verifyPortal?.(msg.portal, now) ?? null,
       leaveT: 0,
+      aimAt: null,
     };
     this.players.set(p.id, p);
     this.bySocket.set(socketId, p.id);
@@ -91,7 +94,8 @@ export class Game {
   aim(socketId: string, msg: Partial<AimMsg> | undefined, now: number): boolean {
     const p = this.playerOf(socketId);
     if (!p || !msg || !isNum(msg.x) || !isNum(msg.y)) return false;
-    p.motion.setTarget(clamp01(msg.x) * WORLD_W, clamp01(msg.y) * WORLD_H);
+    p.aimAt = { x: clamp01(msg.x), y: clamp01(msg.y) };
+    p.motion.setTarget(p.aimAt.x * WORLD_W, p.aimAt.y * WORLD_H);
     p.conf = isNum(msg.conf) ? clamp01(msg.conf) : 0;
     p.lastAimAt = now;
     return true;
@@ -165,12 +169,16 @@ export class Game {
 
   /** State for the display. conf is 0 for disconnected players or stale aim. */
   snapshot(now: number): StateMsg {
-    const players = [...this.players.values()].map(({ motion: m, ...p }) => ({
+    const players = [...this.players.values()].map(({ motion: m, ...p }) => {
+      const fresh = p.socketId !== null && now - p.lastAimAt <= this.opts.aimTimeoutMs && p.aimAt !== null;
+      return {
       id: p.id, name: p.name, color: p.color,
       x: m.pos.x / WORLD_W, y: m.pos.y / WORLD_H, vx: m.vel.x / WORLD_W, vy: m.vel.y / WORLD_H,
       conf: p.socketId === null || now - p.lastAimAt > this.opts.aimTimeoutMs ? 0 : p.conf,
       leave: Math.min(1, p.leaveT / LEAVE.seconds),
-    }));
+      ax: fresh ? p.aimAt!.x : null, ay: fresh ? p.aimAt!.y : null,
+    };
+    });
     return { t: now, players, match: this.match.state() };
   }
 

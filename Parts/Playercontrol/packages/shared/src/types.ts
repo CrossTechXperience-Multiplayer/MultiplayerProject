@@ -11,8 +11,11 @@ export type JoinErrorMsg = { reason: string };
 export type AimMsg = { x: number; y: number; conf: number; t: number };
 
 /** x, y: character feet in map space. vx, vy: velocity in map space per second (for the walk animation). */
-/** leave = 0..1, how far the leave-field timer has run (0 = not on it). */
-export type PlayerState = { id: string; name: string; color: string; x: number; y: number; vx: number; vy: number; conf: number; leave: number };
+/**
+ * leave = 0..1, how far the leave-field timer has run (0 = not on it).
+ * ax, ay = where the phone points right now (map space, raw aim, not the walk target), null while it has no fresh aim.
+ */
+export type PlayerState = { id: string; name: string; color: string; x: number; y: number; vx: number; vy: number; conf: number; leave: number; ax: number | null; ay: number | null };
 /** Game phases: lobby (vote) -> intro -> countdown -> play (balloons) -> results -> lobby. */
 export type Phase = 'lobby' | 'intro' | 'countdown' | 'play' | 'results';
 export type WorldInfo = { id: string; name: string; tagline: string; color: string };
