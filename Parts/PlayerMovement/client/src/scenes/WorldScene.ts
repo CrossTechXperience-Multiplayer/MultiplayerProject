@@ -7,6 +7,8 @@ import { BALLOON, BalloonRound } from '../game/balloons';
 import { scoreboard } from '../game/scoreboard';
 import { buildThemeEnvironment, PLAY_AREA, WORLD_H, WORLD_W } from '../render/Environment';
 import { BalloonView } from '../render/BalloonView';
+import { FireRunes, type FireEvent } from '../game/fireRunes';
+import { CoinView, RuneView, StunView, floatText, preloadFire } from '../render/FireRuneView';
 import { LiveBoard, showResults, type BoardRow } from '../render/ScoreboardView';
 import { PlayScene } from './PlayScene';
 
@@ -15,6 +17,9 @@ const COUNTDOWN_S = 3;
 const RESULTS_S = 8;
 
 type Phase = 'intro' | 'countdown' | 'play' | 'results';
+
+/** Worlds that have fire rune jets in their balloon round. */
+const FIRE_WORLDS = ['fantasy'];
 
 /**
  * A themed world (look from game/themes.ts) running the "pop the balloon" mini-game:
@@ -29,6 +34,11 @@ export class WorldScene extends PlayScene {
   private round!: BalloonRound;
   private balloonViews = new Map<number, BalloonView>();
   private board!: LiveBoard;
+  // fire rune hazard (Fantasy world)
+  private fire: FireRunes | null = null;
+  private runeViews = new Map<number, RuneView>();
+  private coinViews = new Map<number, CoinView>();
+  private stunViews = new Map<string, StunView>();
 
   constructor() {
     super('world');
@@ -39,6 +49,14 @@ export class WorldScene extends PlayScene {
     this.phase = 'intro';
     this.phaseLeft = INTRO_S;
     this.balloonViews.clear();
+    this.runeViews.clear();
+    this.coinViews.clear();
+    this.stunViews.clear();
+  }
+
+  preload() {
+    super.preload();
+    preloadFire(this);
   }
 
   protected spawnPoint(): Vec {
@@ -49,7 +67,9 @@ export class WorldScene extends PlayScene {
     const theme = THEMES[this.world.id] ?? THEMES.fantasy;
     this.obstacles = buildThemeEnvironment(this, theme, this.world.id);
     // balloons appear in the open middle of the world (props are kept out of PLAY_AREA)
-    this.round = new BalloonRound({ x: PLAY_AREA.x, y: PLAY_AREA.y, rx: PLAY_AREA.rx + 120, ry: PLAY_AREA.ry + 40, obstacles: this.obstacles });
+    const area = { x: PLAY_AREA.x, y: PLAY_AREA.y, rx: PLAY_AREA.rx + 120, ry: PLAY_AREA.ry + 40, obstacles: this.obstacles };
+    this.round = new BalloonRound(area);
+    this.fire = FIRE_WORLDS.includes(this.world.id) ? new FireRunes(area, BALLOON.roundSeconds) : null;
 
     this.showBanner();
     this.board = new LiveBoard(this, 'BALLOON POP');
@@ -85,6 +105,7 @@ export class WorldScene extends PlayScene {
         if (this.phaseLeft <= 0) {
           this.flashBig('POP!', BRAND.goldCss);
           this.round.start(now, this.roundPlayers());
+          this.fire?.start(now);
           this.setPhase('play', BALLOON.roundSeconds);
         }
         break;
@@ -95,12 +116,14 @@ export class WorldScene extends PlayScene {
         for (const ev of pops) {
           const color = session.players.find((p) => p.id === ev.playerId)?.color ?? 0xffffff;
           this.balloonViews.get(ev.balloonId)?.pop(ev, color);
+          this.views.get(ev.playerId)?.jump('big'); // celebrate the pop
           this.balloonViews.delete(ev.balloonId);
         }
         for (const b of this.round.balloons) {
           if (!this.balloonViews.has(b.id)) this.balloonViews.set(b.id, new BalloonView(this, b));
         }
-        if (pops.length) this.board.update(this.rows());
+        const fireChanged = this.fire ? this.tickFire(dt, now) : false;
+        if (pops.length || fireChanged) this.board.update(this.rows());
 
         const left = Math.max(0, Math.ceil(this.phaseLeft));
         this.timerText.setText(`0:${String(left).padStart(2, '0')}`).setColor(left <= 10 ? '#ff6b6b' : BRAND.creamCss);
@@ -116,7 +139,78 @@ export class WorldScene extends PlayScene {
     }
   }
 
+  /** Fire runes: advance, react to hits / coins, keep the views in sync. Returns true if scores changed. */
+  private tickFire(dt: number, now: number): boolean {
+    const fire = this.fire!;
+    const events = fire.update(dt, now, this.roundPlayers(), this.round.balloons, (id) => this.round.scoreOf(id), (id, d) => this.round.addPoints(id, d));
+    let changed = false;
+    for (const ev of events) changed = this.onFireEvent(ev, now) || changed;
+
+    const timeS = now / 1000;
+    for (const v of this.runeViews.values()) v.update(timeS);
+    for (const v of this.coinViews.values()) v.update(dt, now);
+    for (const p of session.players) {
+      const stunned = (p.stunnedUntil ?? 0) > now;
+      let sv = this.stunViews.get(p.id);
+      if (stunned && !sv) this.stunViews.set(p.id, (sv = new StunView(this)));
+      if (!stunned && sv) {
+        sv.destroy();
+        this.stunViews.delete(p.id);
+        sv = undefined;
+      }
+      sv?.update(p.motion.pos.x, p.motion.pos.y, timeS);
+    }
+    return changed;
+  }
+
+  private onFireEvent(ev: FireEvent, now: number): boolean {
+    switch (ev.kind) {
+      case 'spawn':
+        this.runeViews.set(ev.rune.id, new RuneView(this, ev.rune));
+        return false;
+      case 'move':
+        this.runeViews.get(ev.rune.id)?.moved();
+        return false;
+      case 'remove':
+        this.runeViews.get(ev.runeId)?.destroy();
+        this.runeViews.delete(ev.runeId);
+        return false;
+      case 'ignite':
+        this.cameras.main.shake(90, 0.0025);
+        return false;
+      case 'hit': {
+        const p = session.players.find((pl) => pl.id === ev.playerId);
+        if (p) p.stunnedUntil = ev.stunUntilMs;
+        this.views.get(ev.playerId)?.hurt(ev.safeUntilMs);
+        floatText(this, ev.at.x, ev.at.y - 150, ev.lost ? `-${ev.lost}` : 'OUCH', '#ff5a3c', 40);
+        for (const c of ev.coins) this.coinViews.set(c.id, new CoinView(this, c));
+        this.cameras.main.shake(140, 0.005);
+        return ev.lost > 0;
+      }
+      case 'coin': {
+        this.coinViews.get(ev.coin.id)?.destroy();
+        this.coinViews.delete(ev.coin.id);
+        floatText(this, ev.coin.x, ev.coin.y - 40, '+1', '#ffd23f', 28);
+        return true;
+      }
+      case 'coinExpired':
+        this.coinViews.get(ev.coinId)?.destroy();
+        this.coinViews.delete(ev.coinId);
+        return false;
+    }
+  }
+
   private endRound() {
+    // hazards off: runes fade, leftover coins vanish, nobody stays stunned
+    for (const v of this.runeViews.values()) v.destroy();
+    for (const v of this.coinViews.values()) v.destroy();
+    for (const v of this.stunViews.values()) v.destroy();
+    this.runeViews.clear();
+    this.coinViews.clear();
+    this.stunViews.clear();
+    this.fire = null;
+    for (const p of session.players) p.stunnedUntil = 0;
+
     // let the remaining balloons float away
     for (const v of this.balloonViews.values()) {
       this.tweens.add({ targets: v.root, y: v.root.y - 700, alpha: 0, duration: 1400, ease: 'Sine.In', onComplete: () => v.destroy() });
@@ -184,7 +278,8 @@ export class WorldScene extends PlayScene {
     const name = this.add
       .text(0, 2, this.world.name.toUpperCase(), { fontFamily: 'Cormorant, serif', fontSize: '64px', fontStyle: '700', color: BRAND.creamCss })
       .setOrigin(0.5);
-    const tag = this.add.text(0, 48, 'Walk into the balloons to pop them!', { fontFamily: 'Inter, sans-serif', fontSize: '20px', fontStyle: '600', color: BRAND.goldCss }).setOrigin(0.5);
+    const hint = this.fire ? 'Pop balloons. Dodge the fire runes!' : 'Walk into the balloons to pop them!';
+    const tag = this.add.text(0, 48, hint, { fontFamily: 'Inter, sans-serif', fontSize: '20px', fontStyle: '600', color: BRAND.goldCss }).setOrigin(0.5);
     c.add([bg, small, name, tag]);
     c.y = 120;
     this.tweens.add({ targets: c, alpha: 1, y: 150, duration: 700, delay: 200, ease: 'Back.Out' });

@@ -126,6 +126,15 @@ export class BalloonRound {
     return popped;
   }
 
+  /** Add (or remove, with a negative delta) points, e.g. from hazards and coins. Never below 0. */
+  addPoints(playerId: string, delta: number) {
+    this.scores.set(playerId, Math.max(0, (this.scores.get(playerId) ?? 0) + delta));
+  }
+
+  scoreOf(playerId: string) {
+    return this.scores.get(playerId) ?? 0;
+  }
+
   /** Players sorted by points (ties: whoever reached it first stays ahead). */
   ranking(): { id: string; points: number }[] {
     const reachedAt = new Map<string, number>();
@@ -163,6 +172,6 @@ export class BalloonRound {
 }
 
 /** Distance on the floor: undo the 3/4 squash so a circle on the floor is a circle. */
-function floorDist(a: Vec, b: Vec) {
+export function floorDist(a: Vec, b: Vec) {
   return Math.hypot(a.x - b.x, (a.y - b.y) / VIEW.squash);
 }

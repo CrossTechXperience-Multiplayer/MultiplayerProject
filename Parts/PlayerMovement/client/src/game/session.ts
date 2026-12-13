@@ -14,6 +14,8 @@ export interface PlayerState {
   color: number;
   /** sprite id from game/skins.ts; none = code-drawn traveller */
   skin?: string;
+  /** Scene time (ms) until which the character can't move (e.g. hit by fire). */
+  stunnedUntil?: number;
   motion: PlayerMotion;
   source: TargetSource;
 }
