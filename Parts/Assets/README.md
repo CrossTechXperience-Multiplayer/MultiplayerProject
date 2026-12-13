@@ -28,4 +28,23 @@ Prompts: `Parts/PlayerMovement/meshy-prompts.md`.
 | `balloon-pop-sheet.png` | White balloon, 6 frames: whole, squeezed, tear + flash, burst, shreds flying, scraps + knot falling. | Pop animation (~0.3 s), tinted to the balloon's colour. |
 | `balloon-gold-pop-sheet.png` | Gold balloon, same 6 pop frames with sparkles. | Pop animation for the gold (3-point) balloon. |
 
+## hazards/
+| File | What | Use |
+|---|---|---|
+| `fire-rune-sheet.png` | Stone rune circle: dark, red warning, burning. | Fire rune states (cut into `sprites/hazards/rune-*.png`). |
+| `fire-pillar-sheet.png` | Fire pillar: burst, tall, flicker, smoke. | Fire eruption (`fire-*.png`). |
+| `stun-stars-sheet.png` | Ring of stars and flames, 4 frames. | Stun effect above a hit player (`stun-*.png`). |
+
+## ui-and-props/
+| File | What |
+|---|---|
+| `ui-frame-gold.png` | Navy and gold frame with diamond corners, for panels and cards. |
+| `prop-lamp-post.png` | Lobby lamp post. |
+| `prop-display-case-green.png`, `-cyan`, `-gold`, `-pink` | Lobby display cases with a star, in four colours. |
+
+## presentation/
+| File | What |
+|---|---|
+| `Lumora-Portal-to-the-Multiverse.pptx` | The pitch on the CrossTechXperience template (21 slides, speaker notes with timings). |
+
 Not stored here: the 3D files (FBX / textured zips, 46-75 MB each). Keep those locally or use Git LFS.
