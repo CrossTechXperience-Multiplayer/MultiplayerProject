@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import QRCode from 'qrcode';
 import { io, type Socket } from 'socket.io-client';
-import { WORLD_H, WORLD_W, type ClientConfig, type ClientToServer, type MatchState, type PlayerState, type PopMsg, type ServerToClient } from '@playercontrol/shared';
+import { WORLD_H, WORLD_W, type ClientConfig, type ClientToServer, type HighscoresMsg, type MatchState, type PlayerState, type PopMsg, type ServerToClient } from '@playercontrol/shared';
 import { Interpolator } from './interp.ts';
 import { drawGrid, drawMarkers, drawTargets, mapRect, targetError } from './render.ts';
 import { StageScene } from './stage.ts';
@@ -14,7 +14,18 @@ const qr = document.getElementById('qr')!;
 
 const cfg: ClientConfig = await fetch('/api/config').then((r) => r.json());
 const joinUrl = cfg.publicUrl || `${location.origin}/`;
-(qr.querySelector('img') as HTMLImageElement).src = await QRCode.toDataURL(joinUrl, { margin: 2, scale: 8 });
+const QR_SCALE = 8; // image px per QR square
+const qrImg = qr.querySelector('img') as HTMLImageElement;
+qrImg.src = await QRCode.toDataURL(joinUrl, { margin: 2, scale: QR_SCALE });
+/** About 18% of the screen high, but a whole number of device pixels per square, so every square is the same size. */
+function sizeQr(): void {
+  const squares = qrImg.naturalWidth / QR_SCALE, dpr = devicePixelRatio || 1;
+  if (!squares) return;
+  const perSquare = Math.max(1, Math.floor((innerHeight * 0.18 * dpr) / squares));
+  qrImg.style.height = qrImg.style.width = `${(perSquare * squares) / dpr}px`;
+}
+qrImg.decode().then(sizeQr, () => {});
+addEventListener('resize', sizeQr);
 document.getElementById('url')!.textContent = joinUrl;
 
 const interp = new Interpolator(cfg.interpDelayMs);
@@ -25,6 +36,8 @@ let match: MatchState | null = null; // newest, not interpolated (timers and lis
 const pops: PopMsg[] = [];
 socket.on('state', (msg) => { interp.push(msg, Date.now()); match = msg.match; states++; });
 socket.on('pop', (msg) => pops.push(msg));
+let highscores: HighscoresMsg | null = null; // newest board, handed to the stage once
+socket.on('highscores', (msg) => { highscores = msg; });
 setInterval(() => { stateRate = states; states = 0; }, 1000);
 
 /** Interpolated server state, sampled once per animation frame and shared by the stage and the overlay. */
@@ -39,7 +52,7 @@ new Phaser.Game({
   height: WORLD_H,
   banner: false,
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [new StageScene({ players: () => players, match: () => match, takePops: () => pops.splice(0) })],
+  scene: [new StageScene({ players: () => players, match: () => match, takePops: () => pops.splice(0), takeHighscores: () => { const h = highscores; highscores = null; return h; } })],
 });
 
 /** Overlay canvas: markers (always on top, crisp at device resolution), grid, targets. Keys: f fullscreen, q QR, g grid, t accuracy targets, d debug info. */

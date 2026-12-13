@@ -1,4 +1,5 @@
 import { MOTION, type ClientConfig } from '@playercontrol/shared';
+import { parsePeriod } from './highscores.ts';
 
 const bool = (key: string, fallback: boolean): boolean => {
   const raw = process.env[key]?.trim().toLowerCase();
@@ -23,6 +24,16 @@ export const env = {
     aimTimeoutMs: num('AIM_TIMEOUT_MS', 1000),
     graceMs: num('RECONNECT_GRACE_MS', 5000),
   },
+  /** Parts/PlayerPortal: finished rounds are POSTed to LEADERBOARD_URL/api/finish. Empty URL or secret = off. */
+  leaderboard: {
+    url: process.env.LEADERBOARD_URL || '',
+    secret: process.env.LEADERBOARD_SECRET || '',
+    room: process.env.LEADERBOARD_ROOM || '',
+    timeoutMs: num('LEADERBOARD_TIMEOUT_MS', 3000),
+    /** Lobby highscore board: portal period (weekly | monthly | all-time) and how often it is re-read. */
+    period: parsePeriod(process.env.HIGHSCORE_PERIOD),
+    refreshMs: num('HIGHSCORE_REFRESH_MS', 15000),
+  },
   client: {
     aimHz: num('AIM_HZ', 30),
     tickHz: num('TICK_HZ', 60),
@@ -39,5 +50,6 @@ export const env = {
     },
     gyro: { maxMs: num('GYRO_MAX_MS', 1000) },
     publicUrl: process.env.PUBLIC_URL || '',
+    leaderboardUrl: process.env.LEADERBOARD_PUBLIC_URL || '',
   } satisfies ClientConfig,
 };

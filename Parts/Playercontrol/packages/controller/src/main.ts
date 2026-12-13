@@ -13,6 +13,7 @@ const ID_KEY = 'playercontrol.playerId', NAME_KEY = 'playercontrol.name';
 
 /** One line on the phone: what's happening and your points. */
 function statusLine(s: StatusMsg): string {
+  if (s.leaving !== null) return `Leaving in ${s.leaving}… step off the red field to stay`;
   const total = s.rank ? ` · overall #${s.rank} (${s.total} pts)` : '';
   switch (s.phase) {
     case 'lobby': return `Lobby: stand on a portal to vote${s.timeLeft !== null ? ` · ${s.timeLeft} s` : ''}${total}`;
@@ -26,8 +27,35 @@ function statusLine(s: StatusMsg): string {
 const cfg: ClientConfig = await fetch('/api/config').then((r) => r.json());
 $<HTMLInputElement>('name').value = localStorage.getItem(NAME_KEY) ?? '';
 
+// Came from the player portal (Parts/PlayerPortal)? Its signed token puts our rounds on the leaderboard.
+const portal = new URLSearchParams(location.search).get('portal') ?? undefined;
+const portalName = portal ? portalNickname(portal) : '';
+if (portalName) $<HTMLInputElement>('name').value = portalName.slice(0, 16);
+if (cfg.leaderboardUrl) {
+  const link = $<HTMLAnchorElement>('board');
+  link.href = `${cfg.leaderboardUrl.replace(/\/+$/, '')}/${portal ? '#results' : '#board'}`;
+  link.hidden = false;
+}
+
+/** Nickname inside a portal token (display only; the server verifies the signature). */
+function portalNickname(token: string): string {
+  try {
+    const b64 = token.split('.')[0]!.replace(/-/g, '+').replace(/_/g, '/');
+    const json = new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+    const nick = (JSON.parse(json) as { nickname?: unknown }).nickname;
+    return typeof nick === 'string' ? nick : '';
+  } catch {
+    return '';
+  }
+}
+
+let joining = false; // one player per phone: ignore further taps while the camera starts or after joining
 $<HTMLFormElement>('join').addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (joining) return;
+  joining = true;
+  const button = $<HTMLFormElement>('join').querySelector('button');
+  if (button) button.disabled = true;
   const name = $<HTMLInputElement>('name').value.trim();
   localStorage.setItem(NAME_KEY, name);
   const motion = requestMotionPermission(); // must start inside the user gesture (iOS)
@@ -36,6 +64,8 @@ $<HTMLFormElement>('join').addEventListener('submit', async (e) => {
     camera = await startCamera(video, cfg.camera);
   } catch (err) {
     $('error').textContent = `Camera failed: ${(err as Error).message}. Is the page on HTTPS?`;
+    joining = false; // let them try again
+    if (button) button.disabled = false;
     return;
   }
   const gyro = new GyroIntegrator();
@@ -64,7 +94,7 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
   // Join (and re-join after reconnect, reclaiming the same player within the grace period).
   socket.on('connect', () => {
     $('conn').textContent = 'connected';
-    socket.emit('join', { name, rejoinId: sessionStorage.getItem(ID_KEY) ?? undefined });
+    socket.emit('join', { name, rejoinId: sessionStorage.getItem(ID_KEY) ?? undefined, portal });
   });
   socket.on('disconnect', () => { $('conn').textContent = 'reconnecting…'; });
   socket.on('joined', (j) => {
@@ -74,6 +104,14 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
   });
   socket.on('joinError', (e) => { $('conn').textContent = e.reason; });
   socket.on('status', (s) => { $('game').textContent = statusLine(s); });
+  // Stood on the leave field: out of the game. Stop the camera and say goodbye (reload to play again).
+  socket.on('left', () => {
+    sessionStorage.removeItem(ID_KEY);
+    socket.disconnect();
+    (video.srcObject as MediaStream | null)?.getTracks().forEach((t) => t.stop());
+    $('play').hidden = true;
+    $('bye').hidden = false;
+  });
 
   onEachFrame(video, () => {
     const now = performance.now();

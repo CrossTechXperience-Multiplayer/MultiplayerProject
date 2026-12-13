@@ -32,7 +32,9 @@ export class Interpolator {
     return b.players.map((p) => {
       const q = prev.get(p.id);
       const lerp = (from: number, to: number) => from + (to - from) * k;
-      return q ? { ...p, x: lerp(q.x, p.x), y: lerp(q.y, p.y), vx: lerp(q.vx, p.vx), vy: lerp(q.vy, p.vy) } : p;
+      if (!q) return p;
+      const aim = q.ax !== null && q.ay !== null && p.ax !== null && p.ay !== null ? { ax: lerp(q.ax, p.ax), ay: lerp(q.ay, p.ay) } : {};
+      return { ...p, x: lerp(q.x, p.x), y: lerp(q.y, p.y), vx: lerp(q.vx, p.vx), vy: lerp(q.vy, p.vy), ...aim };
     });
   }
 }

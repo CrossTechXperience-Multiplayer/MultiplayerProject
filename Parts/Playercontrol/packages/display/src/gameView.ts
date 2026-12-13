@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { WORLD_H, WORLD_W, type BalloonState, type MatchState, type PopMsg } from '@playercontrol/shared';
+import { destroyBalloon, makeBalloon, playPop } from './balloonView.ts';
 import { PortalView } from './portalView.ts';
 import { WorldView } from './worldView.ts';
 
@@ -12,12 +13,14 @@ const toPx = (x: number, y: number) => ({ x: x * WORLD_W, y: y * WORLD_H });
 const hex = (c: string) => parseInt(c.slice(1), 16);
 /** Balloon centre height above the feet of a character at it (server BALLOON.hover). */
 const BALLOON_HOVER = 62;
+/** Balloon body radius (server BALLOON.radius), for a pop whose balloon was already gone. */
+const DEFAULT_BALLOON_R = 34;
 const TEXT = { fontFamily: 'system-ui, sans-serif', fontSize: '22px', color: '#ffffff', stroke: '#000000', strokeThickness: 4 };
 
 export class GameView {
   private portals: PortalView[] = [];
   private world: WorldView;
-  private balloons = new Map<number, Phaser.GameObjects.Container>();
+  private balloons = new Map<number, { view: Phaser.GameObjects.Container; r: number }>();
   private hud: Phaser.GameObjects.Text;
   private board: Phaser.GameObjects.Text;
 
@@ -37,11 +40,12 @@ export class GameView {
     this.board.setText(boardText(m)).setVisible(m.phase === 'results');
   }
 
-  /** A balloon was popped: flash a ring and float "+points" in the balloon's colour. */
+  /** A balloon was popped: play its pop animation (gold or in its colour) and float "+points". */
   pop(msg: PopMsg): void {
     const p = toPx(msg.x, msg.y);
-    const ring = this.scene.add.circle(p.x, p.y, 34).setStrokeStyle(4, hex(msg.color)).setDepth(10_000);
-    this.scene.tweens.add({ targets: ring, scale: 2.5, alpha: 0, duration: 400, onComplete: () => ring.destroy() });
+    const live = this.balloons.get(msg.balloonId);
+    if (live) { destroyBalloon(this.scene, live.view); this.balloons.delete(msg.balloonId); }
+    playPop(this.scene, p.x, p.y, live?.r ?? DEFAULT_BALLOON_R, msg.kind === 'gold', msg.color, p.y + BALLOON_HOVER);
     const t = this.scene.add.text(p.x, p.y - 40, `+${msg.points}`, { ...TEXT, fontSize: '30px', color: msg.color }).setOrigin(0.5).setDepth(10_000);
     this.scene.tweens.add({ targets: t, y: t.y - 60, alpha: 0, duration: 900, onComplete: () => t.destroy() });
   }
@@ -61,17 +65,14 @@ export class GameView {
 
   private syncBalloons(list: readonly BalloonState[]): void {
     const live = new Set(list.map((b) => b.id));
-    for (const [id, view] of this.balloons) if (!live.has(id)) { view.destroy(); this.balloons.delete(id); }
+    for (const [id, b] of this.balloons) if (!live.has(id)) { destroyBalloon(this.scene, b.view); this.balloons.delete(id); }
     for (const b of list) {
       if (this.balloons.has(b.id)) continue;
       const p = toPx(b.x, b.y), r = b.r * WORLD_H;
-      const parts: Phaser.GameObjects.GameObject[] = [
-        this.scene.add.circle(0, 0, r, hex(b.color)).setStrokeStyle(3, 0xffffff, 0.8),
-        this.scene.add.circle(-r * 0.35, -r * 0.35, r * 0.2, 0xffffff, 0.5), // shine
-      ];
-      if (b.points > 1) parts.push(this.scene.add.text(0, 0, String(b.points), { ...TEXT, fontSize: '24px' }).setOrigin(0.5));
+      // sprite (balloonView.ts): gold for the +3 balloon, else a tinted white shape. Body = the hitbox circle.
+      const view = makeBalloon(this.scene, b.id, p.x, p.y, r, b.kind === 'gold', b.color);
       // depth = feet of a character standing at it, so it sorts like one (it pops on touch anyway)
-      this.balloons.set(b.id, this.scene.add.container(p.x, p.y, parts).setDepth(p.y + BALLOON_HOVER));
+      this.balloons.set(b.id, { view: view.setDepth(p.y + BALLOON_HOVER), r });
     }
   }
 }

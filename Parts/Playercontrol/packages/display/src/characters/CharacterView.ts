@@ -46,6 +46,9 @@ export class CharacterView {
   private shadow: Phaser.GameObjects.Ellipse;
   private label: Phaser.GameObjects.Text;
   private lostIcon: Phaser.GameObjects.Text;
+  private crown: Phaser.GameObjects.Container;
+  private crowned = false;
+  private top = 0; // label height above the feet
   private mode: 'rig' | 'sprite' | 'traveller';
 
   // rigged sprite parts
@@ -72,6 +75,7 @@ export class CharacterView {
   private sq = 0; // squash/stretch spring (negative = squashed)
   private sqVel = 0;
   private hopT = -1; // 0..1 while doing the arrival hop, -1 otherwise
+  private hopBoost = 1; // hop height factor (celebrate() hops higher)
   private nextBlinkAt = 0;
   private blinkUntil = 0;
   private time = Math.random() * 1000; // offset so characters don't breathe in sync
@@ -94,6 +98,10 @@ export class CharacterView {
       this.body = this.mode === 'rig' ? this.buildRig(scene, skin!, rig!) : this.buildSprite(scene, skin!);
     }
     const top = this.mode === 'traveller' ? 92 : SPRITE_H + 8;
+    this.top = top;
+    // winner's crown: sits on the head inside the body, so it bobs, hops and leans along
+    this.crown = CharacterView.buildCrown(scene).setPosition(0, -top + 12).setVisible(false).setScale(0);
+    this.body.add(this.crown);
 
     this.label = scene.add
       .text(0, -top, name, { fontFamily: FONT, fontSize: '18px', fontStyle: '600', color: BRAND.creamCss, stroke: '#03070C', strokeThickness: 5 })
@@ -104,6 +112,60 @@ export class CharacterView {
       .setVisible(false);
 
     this.root = scene.add.container(0, 0, [...parts, this.body, this.label, this.lostIcon]);
+  }
+
+  /** Show or hide the round winner's crown (pops in with a sparkle, shrinks away). The name moves up over it. */
+  setCrown(on: boolean) {
+    if (on === this.crowned) return;
+    this.crowned = on;
+    this.scene.tweens.killTweensOf(this.crown);
+    if (on) {
+      this.crown.setVisible(true).setScale(0).setAngle(-25);
+      this.scene.tweens.add({ targets: this.crown, scale: 1, angle: 0, duration: 500, ease: 'Back.Out' });
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const s = this.scene.add.text(this.root.x, this.root.y - this.top, '✦', { fontFamily: FONT, fontSize: '20px', color: '#ffe38a' })
+          .setOrigin(0.5).setDepth(this.root.depth + 1);
+        this.scene.tweens.add({ targets: s, x: s.x + Math.cos(a) * 55, y: s.y + Math.sin(a) * 40, alpha: 0, duration: 650, ease: 'Quad.Out', onComplete: () => s.destroy() });
+      }
+    } else {
+      this.crown.setVisible(false).setScale(0);
+      this.tumbleCrown();
+    }
+    const lift = on ? 30 : 0;
+    this.label.setY(-this.top - lift);
+    this.lostIcon.setY(-this.top - 24 - lift);
+  }
+
+  /** The crown flies off the head (knocked off or lost): arcs sideways spinning, bounces on the floor, fades. */
+  private tumbleCrown() {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const x = this.root.x, y = this.root.y - this.top + 12;
+    const c = CharacterView.buildCrown(this.scene).setPosition(x, y).setDepth(this.root.depth + 1);
+    const land = this.root.y + 6;
+    this.scene.tweens.add({ targets: c, x: x + side * 90, angle: side * 300, duration: 650, ease: 'Linear' });
+    this.scene.tweens.chain({
+      targets: c,
+      tweens: [
+        { y: y - 45, duration: 200, ease: 'Quad.Out' },
+        { y: land, duration: 450, ease: 'Bounce.Out', onComplete: () => { c.setDepth(land); } },
+        { alpha: 0, duration: 450, delay: 500, onComplete: () => c.destroy() },
+      ],
+    });
+  }
+
+  /** Gold crown, ~46 x 30 px, origin at the bottom centre of its band. */
+  private static buildCrown(scene: Phaser.Scene): Phaser.GameObjects.Container {
+    const g = scene.add.graphics();
+    const gold = 0xf2c23a, dark = 0xa8741a;
+    g.fillStyle(gold, 1).lineStyle(2.5, dark, 1);
+    const pts = [-23, 0, -23, -22, -12, -11, 0, -28, 12, -11, 23, -22, 23, 0].reduce<Phaser.Math.Vector2[]>((a, v, i, all) => (i % 2 ? a : [...a, new Phaser.Math.Vector2(v, all[i + 1]!)]), []);
+    g.fillPoints(pts, true).strokePoints(pts, true);
+    g.fillStyle(dark, 1).fillRect(-23, -7, 46, 3);
+    g.fillStyle(0xe6194b, 1).fillCircle(0, -14, 3.5);
+    g.fillStyle(0x4363d8, 1).fillCircle(-12, -4, 2.5).fillCircle(12, -4, 2.5);
+    g.fillStyle(0xffffff, 0.9).fillCircle(-23, -23, 3).fillCircle(0, -29, 3.5).fillCircle(23, -23, 3);
+    return scene.add.container(0, 0, [g]);
   }
 
   // ---------------------------------------------------------------- builders
@@ -168,7 +230,7 @@ export class CharacterView {
       this.hopT = -1;
     }
     if (!walking && this.lastState === 'walk') {
-      if (this.walkTime > ANIM.hopAfterWalk) this.hopT = 0;
+      if (this.walkTime > ANIM.hopAfterWalk) { this.hopT = 0; this.hopBoost = 1; }
       else this.sqVel -= 3;
     }
     this.walkTime = walking ? this.walkTime + dt : 0;
@@ -200,7 +262,7 @@ export class CharacterView {
         this.puff(m, -14, 1);
         this.puff(m, 14, 1);
       } else {
-        hopY = Math.sin(this.hopT * Math.PI) * ANIM.hopHeight;
+        hopY = Math.sin(this.hopT * Math.PI) * ANIM.hopHeight * this.hopBoost;
         if (this.hopT < 0.15) this.sq = Math.max(this.sq, 0.06); // stretch on take-off
       }
     }
@@ -268,6 +330,13 @@ export class CharacterView {
     }
     this.eyelids!.setVisible(nowMs < this.blinkUntil);
     this.orbGlow!.setScale(1 + Math.sin(this.time * 3) * 0.2);
+  }
+
+  /** A big happy hop (e.g. standing on your own name on the highscore board). */
+  celebrate() {
+    if (this.hopT >= 0) return;
+    this.hopT = 0;
+    this.hopBoost = 2.6;
   }
 
   /** A little dust cloud at the feet that drifts back and fades. */

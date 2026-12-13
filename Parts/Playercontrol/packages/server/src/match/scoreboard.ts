@@ -3,12 +3,13 @@ import type { PopEvent } from './balloons.ts';
 
 /**
  * Totals across every round since the server started, plus the full history
- * (from Parts/PlayerMovement `game/scoreboard.ts`). In memory only: the leaderboard comes later.
+ * (from Parts/PlayerMovement `game/scoreboard.ts`). In memory only; finished rounds are also sent to Parts/PlayerPortal (`leaderboard.ts`) when configured.
  */
 export interface RoundResult {
   game: 'balloons';
   worldId: string;
   endedAt: number; // Date.now()
+  startedAt?: number; // when play began (the `now` passed to Match.step)
   scores: { playerId: string; name: string; points: number }[]; // sorted, best first
   pops: PopEvent[];
 }

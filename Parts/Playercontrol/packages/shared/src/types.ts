@@ -1,13 +1,21 @@
 /** Socket.IO message contracts shared by server, phone and display. See docs/API.md. */
 
-export type JoinMsg = { name: string; /** Previous player id, to reclaim the player after a reconnect. */ rejoinId?: string };
+export type JoinMsg = {
+  name: string;
+  /** Previous player id, to reclaim the player after a reconnect. */ rejoinId?: string;
+  /** Signed token from Parts/PlayerPortal (`?portal=` on the phone URL): puts this player's rounds on the leaderboard. */ portal?: string;
+};
 export type JoinedMsg = { id: string; color: string; name: string };
 export type JoinErrorMsg = { reason: string };
 /** Aim point in map space. conf 0..1 (visible markers / 4). t = phone time in ms. */
 export type AimMsg = { x: number; y: number; conf: number; t: number };
 
 /** x, y: character feet in map space. vx, vy: velocity in map space per second (for the walk animation). */
-export type PlayerState = { id: string; name: string; color: string; x: number; y: number; vx: number; vy: number; conf: number };
+/**
+ * leave = 0..1, how far the leave-field timer has run (0 = not on it).
+ * ax, ay = where the phone points right now (map space, raw aim, not the walk target), null while it has no fresh aim.
+ */
+export type PlayerState = { id: string; name: string; color: string; x: number; y: number; vx: number; vy: number; conf: number; leave: number; ax: number | null; ay: number | null };
 /** Game phases: lobby (vote) -> intro -> countdown -> play (balloons) -> results -> lobby. */
 export type Phase = 'lobby' | 'intro' | 'countdown' | 'play' | 'results';
 export type WorldInfo = { id: string; name: string; tagline: string; color: string };
@@ -33,6 +41,11 @@ export type MatchState = {
   /** This round, best first (play and results). */
   scores: RoundScore[];
   totals: TotalScore[];
+  /**
+   * Who wears a crown: a round's winners (most points, ties all win, 0 points never) keep it through the next round
+   * they play, until that round ends. Can be knocked off earlier (Match.knockCrown).
+   */
+  crowned: string[];
 };
 
 /** t = server time in ms when the state was produced. */
@@ -40,7 +53,13 @@ export type StateMsg = { t: number; players: PlayerState[]; match: MatchState };
 /** A balloon was popped (sent reliably to the display, for the effect). x, y in map space. */
 export type PopMsg = { balloonId: number; playerId: string; kind: 'normal' | 'gold'; color: string; points: number; x: number; y: number };
 /** Per-player summary for the phone (~2/s and on phase changes). */
-export type StatusMsg = { phase: Phase; timeLeft: number | null; world: string | null; points: number; total: number; rank: number | null; players: number };
+/** One row of the lobby highscore board. playerId = the game player it belongs to, when connected now. */
+export type HighscoreRow = { rank: number; name: string; points: number; playerId: string | null };
+/** Lobby highscore board: the PlayerPortal leaderboard (source 'portal') or this server's best rounds today ('local'). */
+export type HighscoresMsg = { title: string; source: 'portal' | 'local'; rows: HighscoreRow[] };
+
+/** leaving = whole seconds until this player leaves (standing on the leave field), else null. */
+export type StatusMsg = { phase: Phase; timeLeft: number | null; world: string | null; points: number; total: number; rank: number | null; players: number; leaving: number | null };
 
 export type ClientToServer = {
   join: (msg: JoinMsg) => void;
@@ -56,6 +75,10 @@ export type ServerToClient = {
   state: (msg: StateMsg) => void;
   pop: (msg: PopMsg) => void;
   status: (msg: StatusMsg) => void;
+  /** To the display: on join and whenever the board changes. */
+  highscores: (msg: HighscoresMsg) => void;
+  /** To a phone whose player stood on the leave field long enough: it is out of the game (the server then disconnects it). */
+  left: () => void;
 };
 
 /** Runtime settings served at GET /api/config. */
@@ -77,4 +100,6 @@ export type ClientConfig = {
   gyro: { maxMs: number };
   /** URL for the QR code; empty = display's own origin. */
   publicUrl: string;
+  /** Leaderboard page (Parts/PlayerPortal) for the phone's link; empty = no link. */
+  leaderboardUrl: string;
 };
