@@ -21,4 +21,11 @@ Prompts: `Parts/PlayerMovement/meshy-prompts.md`.
 | `sheet-red-bench-6-views.png` | Red bench, 6 views. | Side views don't match (they look like chairs): regenerate before use. |
 | `park-background-angled.png` | Angled park scene with bridge and skyline. | Not for the top-down view; reference only. |
 
+## balloons/
+| File | What | Use |
+|---|---|---|
+| `balloon-float-sheet.png` | White balloon, 4 frames: normal, taller, normal, wider. | Floating loop; white so the game can tint it to any colour. |
+| `balloon-pop-sheet.png` | White balloon, 6 frames: whole, squeezed, tear + flash, burst, shreds flying, scraps + knot falling. | Pop animation (~0.3 s), tinted to the balloon's colour. |
+| `balloon-gold-pop-sheet.png` | Gold balloon, same 6 pop frames with sparkles. | Pop animation for the gold (3-point) balloon. |
+
 Not stored here: the 3D files (FBX / textured zips, 46-75 MB each). Keep those locally or use Git LFS.
