@@ -4,8 +4,9 @@ export type JoinMsg = {
   name: string;
   /** Previous player id, to reclaim the player after a reconnect. */ rejoinId?: string;
   /** Signed token from Parts/PlayerPortal (`?portal=` on the phone URL): puts this player's rounds on the leaderboard. */ portal?: string;
+  /** Character picked on the phone (an id from SKINS). Missing or unknown = a default one. */ skin?: string;
 };
-export type JoinedMsg = { id: string; color: string; name: string };
+export type JoinedMsg = { id: string; color: string; name: string; skin: string };
 export type JoinErrorMsg = { reason: string };
 /** Aim point in map space. conf 0..1 (visible markers / 4). t = phone time in ms. */
 export type AimMsg = { x: number; y: number; conf: number; t: number };
@@ -15,7 +16,7 @@ export type AimMsg = { x: number; y: number; conf: number; t: number };
  * leave = 0..1, how far the leave-field timer has run (0 = not on it).
  * ax, ay = where the phone points right now (map space, raw aim, not the walk target), null while it has no fresh aim.
  */
-export type PlayerState = { id: string; name: string; color: string; x: number; y: number; vx: number; vy: number; conf: number; leave: number; ax: number | null; ay: number | null };
+export type PlayerState = { id: string; name: string; color: string; skin: string; x: number; y: number; vx: number; vy: number; conf: number; leave: number; ax: number | null; ay: number | null };
 /** Game phases: lobby (vote) -> intro -> countdown -> play (balloons) -> results -> lobby. */
 export type Phase = 'lobby' | 'intro' | 'countdown' | 'play' | 'results';
 export type WorldInfo = { id: string; name: string; tagline: string; color: string };

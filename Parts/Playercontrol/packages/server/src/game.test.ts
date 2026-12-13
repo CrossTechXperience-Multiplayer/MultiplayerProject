@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEAVE, MARKER_KEEPOUT, MOTION, WALK_BOUNDS, WORLD_H, WORLD_W, onLeaveField, type JoinedMsg } from '@playercontrol/shared';
+import { LEAVE, MARKER_KEEPOUT, MOTION, WALK_BOUNDS, WORLD_H, WORLD_W, onLeaveField, SKINS, type JoinedMsg } from '@playercontrol/shared';
 import { MATCH } from './match/match.ts';
 import { VOTE } from './match/lobby.ts';
 import { Game, sanitizeName } from './game.ts';
@@ -128,5 +128,23 @@ describe('leave field', () => {
     t = walk(g, 0.5, 0.7, 4, t);
     expect(g.snapshot(t).players[0]!.leave).toBe(0);
     expect(g.statusFor('a')!.leaving).toBeNull();
+  });
+
+  it('uses the character picked on the phone, falls back for unknown ones, keeps it on rejoin', () => {
+    SKINS.push({ id: 'test-a', name: 'A', rig: false }, { id: 'test-b', name: 'B', rig: false });
+    try {
+      const g = new Game(opts);
+      const picked = g.join('a', { name: 'A', skin: 'test-b' }, 0) as JoinedMsg;
+      expect(picked.skin).toBe('test-b');
+      expect(g.snapshot(0).players[0]!.skin).toBe('test-b');
+
+      const unknown = g.join('b', { name: 'B', skin: 'nope' }, 0) as JoinedMsg;
+      expect(SKINS.map((s) => s.id)).toContain(unknown.skin);
+
+      g.disconnect('a', 0);
+      expect((g.join('c', { name: 'A', rejoinId: picked.id }, 1000) as JoinedMsg).skin).toBe('test-b');
+    } finally {
+      SKINS.splice(SKINS.length - 2, 2);
+    }
   });
 });

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  LEAVE, MARKER_KEEPOUT, PlayerMotion, onLeaveField, WALK_BOUNDS, WORLD_H, WORLD_W, separation,
+  LEAVE, MARKER_KEEPOUT, PlayerMotion, onLeaveField, WALK_BOUNDS, WORLD_H, WORLD_W, isSkin, separation, skinFor,
   type AimMsg, type JoinErrorMsg, type JoinMsg, type JoinedMsg, type MotionParams, type PopMsg, type StateMsg, type StatusMsg,
 } from '@playercontrol/shared';
 import { MATCH, Match } from './match/match.ts';
@@ -21,7 +21,7 @@ export const PALETTE = [
 ];
 
 type Player = {
-  id: string; name: string; color: string; conf: number;
+  id: string; name: string; color: string; skin: string; conf: number;
   motion: PlayerMotion; lastAimAt: number; socketId: string | null; leftAt: number | null;
   /** Player id in Parts/PlayerPortal, from a verified join token; null = not on the leaderboard. */
   portalId: string | null;
@@ -65,6 +65,7 @@ export class Game {
 
     const old = typeof msg.rejoinId === 'string' ? this.players.get(msg.rejoinId) : undefined;
     if (old && old.socketId === null) {
+      if (isSkin(msg.skin)) old.skin = msg.skin; // keeps its character unless the phone picked another one
       old.socketId = socketId;
       old.leftAt = null;
       old.portalId ??= this.opts.verifyPortal?.(msg.portal, now) ?? null;
@@ -74,9 +75,11 @@ export class Game {
 
     if (this.players.size >= this.opts.maxPlayers) return { reason: `Game is full (${this.opts.maxPlayers} players)` };
     const used = new Set([...this.players.values()].map((p) => p.color));
+    const id = randomUUID();
     const p: Player = {
-      id: randomUUID(),
+      id,
       name: this.uniqueName(sanitizeName(msg.name)),
+      skin: isSkin(msg.skin) ? msg.skin : skinFor(id),
       color: PALETTE.find((c) => !used.has(c)) ?? PALETTE[this.players.size % PALETTE.length]!,
       conf: 0,
       motion: Object.assign(new PlayerMotion(MATCH.spawn.x + (this.players.size % 5 - 2) * 40, MATCH.spawn.y, this.opts.motion), { keepout: MARKER_KEEPOUT }),
@@ -172,7 +175,7 @@ export class Game {
     const players = [...this.players.values()].map(({ motion: m, ...p }) => {
       const fresh = p.socketId !== null && now - p.lastAimAt <= this.opts.aimTimeoutMs && p.aimAt !== null;
       return {
-      id: p.id, name: p.name, color: p.color,
+      id: p.id, name: p.name, color: p.color, skin: p.skin,
       x: m.pos.x / WORLD_W, y: m.pos.y / WORLD_H, vx: m.vel.x / WORLD_W, vy: m.vel.y / WORLD_H,
       conf: p.socketId === null || now - p.lastAimAt > this.opts.aimTimeoutMs ? 0 : p.conf,
       leave: Math.min(1, p.leaveT / LEAVE.seconds),
@@ -187,7 +190,7 @@ export class Game {
     return id ? this.players.get(id) : undefined;
   }
 
-  private joined(p: Player): JoinedMsg { return { id: p.id, color: p.color, name: p.name }; }
+  private joined(p: Player): JoinedMsg { return { id: p.id, color: p.color, name: p.name, skin: p.skin }; }
 
   private uniqueName(name: string): string {
     const taken = new Set([...this.players.values()].map((p) => p.name));

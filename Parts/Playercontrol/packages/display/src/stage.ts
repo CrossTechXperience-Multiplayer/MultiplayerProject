@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { WORLD_H, WORLD_W, type HighscoresMsg, type MatchState, type PlayerState, type PopMsg } from '@playercontrol/shared';
 import { CharacterView } from './characters/CharacterView.ts';
-import { preloadSkins, skinFor } from './characters/skins.ts';
+import { preloadSkins } from './characters/skins.ts';
 import { GameView } from './gameView.ts';
 import { HighscoreView } from './highscoreView.ts';
 import { LeaveView } from './leaveView.ts';
@@ -57,7 +57,7 @@ export class StageScene extends Phaser.Scene {
       seen.add(p.id);
       let view = this.views.get(p.id);
       if (!view) {
-        view = new CharacterView(this, parseInt(p.color.slice(1), 16), p.name, skinFor(p.id));
+        view = new CharacterView(this, parseInt(p.color.slice(1), 16), p.name, p.skin);
         view.root.setScale(0);
         this.tweens.add({ targets: view.root, scale: 1, duration: 450, ease: 'Back.Out' });
         this.views.set(p.id, view);

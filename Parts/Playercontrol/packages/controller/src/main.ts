@@ -1,5 +1,5 @@
 import { io, type Socket } from 'socket.io-client';
-import { AutoZoom, DEFAULT_AUTO_ZOOM, type ClientConfig, type ClientToServer, type ServerToClient, type StatusMsg } from '@playercontrol/shared';
+import { AutoZoom, DEFAULT_AUTO_ZOOM, SKINS, isSkin, type ClientConfig, type ClientToServer, type ServerToClient, type StatusMsg } from '@playercontrol/shared';
 import { onEachFrame, startCamera, type Camera } from './camera.ts';
 import { GyroIntegrator, requestMotionPermission } from './motion.ts';
 import { drawOverlay } from './overlay.ts';
@@ -9,7 +9,7 @@ import './style.css';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const video = $<HTMLVideoElement>('video'), overlay = $<HTMLCanvasElement>('overlay');
-const ID_KEY = 'playercontrol.playerId', NAME_KEY = 'playercontrol.name';
+const ID_KEY = 'playercontrol.playerId', NAME_KEY = 'playercontrol.name', SKIN_KEY = 'playercontrol.skin';
 
 /** One line on the phone: what's happening and your points. */
 function statusLine(s: StatusMsg): string {
@@ -50,6 +50,31 @@ function portalNickname(token: string): string {
 }
 
 let joining = false; // one player per phone: ignore further taps while the camera starts or after joining
+
+// Character picker: one card per skin (image from the display's sprites). Remembers the last pick.
+let skin = localStorage.getItem(SKIN_KEY);
+if (!isSkin(skin)) skin = SKINS[0]!.id;
+for (const s of SKINS) {
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'skin';
+  card.setAttribute('role', 'radio');
+  card.dataset.id = s.id;
+  const img = document.createElement('img');
+  img.src = `/display/sprites/${s.id}.png`;
+  img.alt = '';
+  const label = document.createElement('span');
+  label.textContent = s.name;
+  card.append(img, label);
+  card.addEventListener('click', () => selectSkin(s.id));
+  $('skins').append(card);
+}
+function selectSkin(id: string): void {
+  skin = id;
+  for (const c of $('skins').querySelectorAll<HTMLElement>('.skin')) c.setAttribute('aria-checked', String(c.dataset.id === id));
+}
+selectSkin(skin);
+
 $<HTMLFormElement>('join').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (joining) return;
@@ -58,6 +83,7 @@ $<HTMLFormElement>('join').addEventListener('submit', async (e) => {
   if (button) button.disabled = true;
   const name = $<HTMLInputElement>('name').value.trim();
   localStorage.setItem(NAME_KEY, name);
+  localStorage.setItem(SKIN_KEY, skin!);
   const motion = requestMotionPermission(); // must start inside the user gesture (iOS)
   let camera: Camera;
   try {
@@ -75,12 +101,12 @@ $<HTMLFormElement>('join').addEventListener('submit', async (e) => {
   showLandscapeHint($('turn'));
   tryLockLandscape();
   void navigator.wakeLock?.request('screen').catch(() => {});
-  run(name, camera, gyro);
+  run(name, skin!, camera, gyro);
 });
 
 const CROSSHAIR = { none: '#f33', all: '#3f3', some: '#fd3', gyro: '#39f' };
 
-function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
+function run(name: string, skin: string, camera: Camera, gyro: GyroIntegrator): void {
   const socket: Socket<ServerToClient, ClientToServer> = io();
   const tracker = new AimTracker(cfg.processWidth, cfg.filter, cfg.gyro.maxMs, cfg.zoom.roiMargin);
   tracker.roi.enabled = cfg.zoom.roi;
@@ -94,7 +120,7 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
   // Join (and re-join after reconnect, reclaiming the same player within the grace period).
   socket.on('connect', () => {
     $('conn').textContent = 'connected';
-    socket.emit('join', { name, rejoinId: sessionStorage.getItem(ID_KEY) ?? undefined, portal });
+    socket.emit('join', { name, skin, rejoinId: sessionStorage.getItem(ID_KEY) ?? undefined, portal });
   });
   socket.on('disconnect', () => { $('conn').textContent = 'reconnecting…'; });
   socket.on('joined', (j) => {
