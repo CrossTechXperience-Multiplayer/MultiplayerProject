@@ -8,12 +8,22 @@ html, body { margin: 0; height: 100%; background: #111; color: #eee; font: 16px 
 #video { object-fit: cover; }
 #crosshair { position: fixed; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px; border: 3px solid #f33; border-radius: 50%; }
 #crosshair::after { content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: inherit; background-color: currentColor; }
-#status { position: fixed; top: env(safe-area-inset-top); left: 0; right: 0; display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: #0008; }
+#status { position: fixed; top: env(safe-area-inset-top); left: 0; right: 0; display: flex; gap: 8px; align-items: center; padding: 8px calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left)); background: #0008; }
 #chip { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #fff; }
 #conn { margin-left: auto; font-size: 13px; opacity: .8; }
-#game { position: fixed; top: calc(env(safe-area-inset-top) + 40px); left: 0; right: 0; padding: 6px 12px; background: #0006; font-size: 15px; text-align: center; }
+#game { position: fixed; top: calc(env(safe-area-inset-top) + 40px); left: 0; right: 0; padding: 6px calc(12px + env(safe-area-inset-right)) 6px calc(12px + env(safe-area-inset-left)); background: #0006; font-size: 15px; text-align: center; }
 #game:empty { display: none; }
-#debugToggle { position: fixed; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); padding: 8px 12px; border-radius: 8px; border: 0; background: #0009; color: #fff; }
-#debug { position: fixed; left: 8px; bottom: calc(56px + env(safe-area-inset-bottom)); padding: 8px; background: #000b; border-radius: 8px; font-size: 13px; }
+#debugToggle { position: fixed; right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); padding: 8px 12px; border-radius: 8px; border: 0; background: #0009; color: #fff; }
+#debug { position: fixed; left: calc(8px + env(safe-area-inset-left)); bottom: calc(56px + env(safe-area-inset-bottom)); max-height: calc(100% - 140px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: auto; padding: 8px; background: #000b; border-radius: 8px; font-size: 13px; }
 #debug pre { margin: 0 0 6px; font: 13px ui-monospace, monospace; }
 #debug label { display: block; }
+/* "Turn your phone sideways" prompt (portrait only, see orientation.ts). Doesn't take taps; tracking keeps running. */
+#turn { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: calc(24px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left)); background: #000d; color: #fff; text-align: center; pointer-events: none; }
+#turn[hidden] { display: none; }
+#turn p { margin: 0; max-width: 20em; font-size: 18px; line-height: 1.35; opacity: .9; }
+#turn .big { font-size: clamp(26px, 8vw, 36px); font-weight: 700; opacity: 1; }
+#turn .phone { position: relative; width: 64px; height: 112px; margin-bottom: 28px; border: 5px solid #fff; border-radius: 12px; animation: turn-phone 2.4s ease-in-out infinite; }
+#turn .phone::before { content: ''; position: absolute; left: 50%; top: 6px; width: 18px; height: 4px; margin-left: -9px; border-radius: 2px; background: #fff; }
+#turn .phone::after { content: ''; position: absolute; left: 50%; bottom: 6px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; border: 2px solid #fff; }
+@keyframes turn-phone { 0%, 20% { transform: rotate(0); } 55%, 85% { transform: rotate(-90deg); border-color: #3cb44b; } 100% { transform: rotate(0); } }
+@media (prefers-reduced-motion: reduce) { #turn .phone { animation: none; transform: rotate(-90deg); } }
