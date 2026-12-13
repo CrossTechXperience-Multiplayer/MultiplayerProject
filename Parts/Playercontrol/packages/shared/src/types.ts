@@ -15,6 +15,8 @@ export type WorldInfo = { id: string; name: string; tagline: string; color: stri
 export type PortalState = { world: WorldInfo; x: number; y: number; rx: number; ry: number; votes: number; leading: boolean };
 /** A round balloon: x, y = its centre, r = radius as a fraction of map height. Pops when a character's body touches it. */
 export type BalloonState = { id: number; x: number; y: number; r: number; kind: 'normal' | 'gold'; color: string; points: number };
+/** A prop in a world: characters walk around its round footprint. */
+export type PropState = { kind: 'bush'; x: number; y: number; r: number };
 export type RoundScore = { playerId: string; name: string; color: string; points: number };
 /** Totals across all rounds since the server started (leaderboard comes later). */
 export type TotalScore = { playerId: string; name: string; color: string; total: number; pops: number; gold: number; rounds: number; wins: number; best: number };
@@ -26,6 +28,8 @@ export type MatchState = {
   world: WorldInfo | null;
   portals: PortalState[];
   balloons: BalloonState[];
+  /** Props of the world being played (bushes, round obstacles). x, y = footprint centre, r = footprint radius in map heights. */
+  props: PropState[];
   /** This round, best first (play and results). */
   scores: RoundScore[];
   totals: TotalScore[];

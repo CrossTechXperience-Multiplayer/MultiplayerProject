@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MARKERS, MARKER_QUIET } from '../../../config/markers.ts';
-import { CHARACTER_BOX, MARKER_KEEPOUT, MOTION, PlayerMotion, WALK_BOUNDS, WORLD_H, WORLD_W, separation } from './motion.ts';
+import { CHARACTER_BOX, MARKER_KEEPOUT, MOTION, PlayerMotion, VIEW, WALK_BOUNDS, WORLD_H, WORLD_W, separation } from './motion.ts';
 
 const run = (m: PlayerMotion, seconds: number, all: PlayerMotion[] = [m]) => {
   for (let t = 0; t < seconds; t += 1 / 60) for (const x of all) x.update(1 / 60, separation(x, all), WALK_BOUNDS);
@@ -100,6 +100,37 @@ describe('PlayerMotion', () => {
       run(w, 3);
       expect(w.pos.y).toBeCloseTo(r.maxY, 3); // held at the bottom edge…
       expect(w.pos.x).toBeLessThan(r.maxX - 100); // …but kept moving left along it
+    });
+  });
+
+  describe('round obstacles (bushes)', () => {
+    const bush = { x: 900, y: 600, r: 70 };
+    const insideBush = (p: { x: number; y: number }) => Math.hypot(p.x - bush.x, (p.y - bush.y) / VIEW.squash) < bush.r - 0.01;
+
+    it('walks around a bush instead of through it, and still gets past', () => {
+      const m = Object.assign(new PlayerMotion(600, 605), { obstacles: [bush] });
+      m.setTarget(1200, 600);
+      for (let t = 0; t < 5; t += 1 / 60) {
+        m.update(1 / 60, { x: 0, y: 0 }, WALK_BOUNDS);
+        expect(insideBush(m.pos)).toBe(false);
+      }
+      expect(m.pos.x).toBeGreaterThan(1150); // slid round it to the other side
+    });
+
+    it('gets round a bush when the target is straight behind it (head-on)', () => {
+      const m = Object.assign(new PlayerMotion(600, bush.y), { obstacles: [bush] });
+      m.setTarget(1200, bush.y);
+      run(m, 5);
+      expect(Math.hypot(m.pos.x - 1200, m.pos.y - bush.y)).toBeLessThan(MOTION.arriveRadius + 1);
+    });
+
+    it('moves a target aimed into a bush to its edge', () => {
+      const m = Object.assign(new PlayerMotion(600, 600), { obstacles: [bush] });
+      m.setTarget(bush.x + 10, bush.y);
+      expect(insideBush(m.target)).toBe(false);
+      run(m, 4);
+      expect(insideBush(m.pos)).toBe(false);
+      expect(Math.hypot(m.pos.x - m.target.x, m.pos.y - m.target.y)).toBeLessThan(MOTION.arriveRadius + 1);
     });
   });
 });

@@ -1,4 +1,4 @@
-import type { Bounds, Vec } from '@playercontrol/shared';
+import { VIEW, type Bounds, type FloorCircle, type Vec } from '@playercontrol/shared';
 import { pick } from './floor.ts';
 
 /**
@@ -16,6 +16,7 @@ export const BALLOON = {
   minGap: 130, // min distance between balloon centres when spawning
   playerGap: 60, // don't spawn closer than this to someone's body
   keepoutGap: 30, // the spot under a balloon stays this far from keep-out zones
+  propGap: 70, // ... and this far (on the floor) from the edge of a prop, so balloons never overlap a bush
   spawnEveryMs: 550,
   goldChance: 0.1,
   points: { normal: 1, gold: 3 },
@@ -56,10 +57,11 @@ export interface RoundPlayer {
   pos: Vec;
 }
 
-/** Where balloons may appear: inside bounds, outside every keep-out zone. */
+/** Where balloons may appear: inside bounds, outside every keep-out zone, away from props (bushes). */
 export interface SpawnArea {
   bounds: Bounds;
   keepout: readonly Bounds[];
+  obstacles?: readonly FloorCircle[];
 }
 
 export class BalloonRound {
@@ -134,6 +136,7 @@ export class BalloonRound {
       // Pick where a character would stand to pop it (so it is always reachable), then float the balloon above.
       const feet = { x: B.minX + this.rnd() * (B.maxX - B.minX), y: B.minY + this.rnd() * (B.maxY - B.minY) };
       if (keepout.some((r) => feet.x > r.minX - g && feet.x < r.maxX + g && feet.y > r.minY - g && feet.y < r.maxY + g)) continue;
+      if (this.area.obstacles?.some((o) => Math.hypot(feet.x - o.x, (feet.y - o.y) / VIEW.squash) < o.r + BALLOON.propGap)) continue;
       const c = { x: feet.x, y: feet.y - BALLOON.hover };
       if (this.balloons.some((b) => Math.hypot(c.x - b.x, c.y - b.y) < BALLOON.minGap)) continue;
       if (players.some((p) => touches(p.pos, c, BALLOON.playerGap))) continue;

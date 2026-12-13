@@ -3,6 +3,7 @@ import {
   type MatchState, type Phase, type PlayerMotion, type RoundScore, type StatusMsg, type WorldInfo,
 } from '@playercontrol/shared';
 import { BALLOON, BalloonRound, type PopEvent } from './balloons.ts';
+import { LAYOUTS, type Prop } from './layouts.ts';
 import { PAD, VoteRound } from './lobby.ts';
 import { Scoreboard } from './scoreboard.ts';
 
@@ -54,7 +55,7 @@ export class Match {
         return [];
       case 'countdown':
         if ((this.left -= dt) <= 0) {
-          this.round = new BalloonRound({ bounds: WALK_BOUNDS, keepout: MARKER_KEEPOUT }, this.rnd);
+          this.round = new BalloonRound({ bounds: WALK_BOUNDS, keepout: MARKER_KEEPOUT, obstacles: this.props() }, this.rnd);
           this.round.start(now, this.roundPlayers(active));
           this.enter('play', BALLOON.roundSeconds);
         }
@@ -71,6 +72,11 @@ export class Match {
         }
         return [];
     }
+  }
+
+  /** Props of the world being played (bushes: obstacles); none in the lobby. */
+  props(): readonly Prop[] {
+    return this.phase === 'lobby' || !this.world ? [] : (LAYOUTS[this.world.id]?.props ?? []);
   }
 
   /** A player is gone for good (grace period over). */
@@ -94,6 +100,7 @@ export class Match {
       balloons: this.phase === 'play' && this.round
         ? this.round.balloons.map((b) => ({ id: b.id, x: mapX(b.x), y: mapY(b.y), r: mapY(BALLOON.radius), kind: b.kind, color: b.color, points: b.points }))
         : [],
+      props: this.props().map((p) => ({ kind: p.kind, x: mapX(p.x), y: mapY(p.y), r: mapY(p.r) })),
       scores: this.phase === 'play' || this.phase === 'results' ? this.roundScores() : [],
       totals: this.scoreboard.ranking(),
     };

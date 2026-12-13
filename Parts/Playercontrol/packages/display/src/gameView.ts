@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { WORLD_H, WORLD_W, type BalloonState, type MatchState, type PopMsg } from '@playercontrol/shared';
 import { PortalView } from './portalView.ts';
+import { WorldView } from './worldView.ts';
 
 /**
  * PLACEHOLDER rendering of the match (portals, balloons, timer, scores). No layout on purpose:
@@ -15,11 +16,13 @@ const TEXT = { fontFamily: 'system-ui, sans-serif', fontSize: '22px', color: '#f
 
 export class GameView {
   private portals: PortalView[] = [];
+  private world: WorldView;
   private balloons = new Map<number, Phaser.GameObjects.Container>();
   private hud: Phaser.GameObjects.Text;
   private board: Phaser.GameObjects.Text;
 
   constructor(private scene: Phaser.Scene) {
+    this.world = new WorldView(scene);
     this.hud = scene.add.text(WORLD_W / 2, 70, '', { ...TEXT, fontSize: '34px', align: 'center' }).setOrigin(0.5, 0).setDepth(10_000);
     this.board = scene.add.text(WORLD_W / 2, 460, '', { ...TEXT, fontSize: '20px', align: 'left', backgroundColor: '#000000aa', padding: { x: 12, y: 8 } })
       .setOrigin(0.5, 0).setDepth(10_000);
@@ -27,6 +30,7 @@ export class GameView {
 
   update(m: MatchState | null, dt: number): void {
     if (!m) return;
+    this.world.update(m);
     this.syncPortals(m, dt);
     this.syncBalloons(m.phase === 'play' ? m.balloons : []);
     this.hud.setText(hudText(m));

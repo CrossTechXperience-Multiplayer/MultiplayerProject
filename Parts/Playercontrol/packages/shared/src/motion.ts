@@ -88,12 +88,38 @@ export function pushOutside(p: Vec, keepout: readonly Bounds[], bounds: Bounds):
   return axis;
 }
 
+/**
+ * A round obstacle on the floor (bush, tree). Feet stay outside its footprint: an ellipse r wide and
+ * r * VIEW.squash tall on screen (a circle of radius r on the floor).
+ */
+export type FloorCircle = { x: number; y: number; r: number };
+
+/**
+ * Move p out of every circle it is inside, to the nearest edge (measured on the floor).
+ * Returns the outward normal (floor space, unit) of the last push, or null when p was already free.
+ */
+export function pushOutOfCircles(p: Vec, circles: readonly FloorCircle[]): Vec | null {
+  let normal: Vec | null = null;
+  for (const c of circles) {
+    let nx = p.x - c.x, ny = (p.y - c.y) / VIEW.squash;
+    const d = Math.hypot(nx, ny);
+    if (d >= c.r) continue;
+    if (d < 1e-6) { nx = 0; ny = 1; } else { nx /= d; ny /= d; } // dead centre: step out towards the viewer
+    p.x = c.x + nx * c.r;
+    p.y = c.y + ny * c.r * VIEW.squash;
+    normal = { x: nx, y: ny };
+  }
+  return normal;
+}
+
 export class PlayerMotion {
   pos: Vec;
   vel: Vec = { x: 0, y: 0 };
   /** Point the character walks towards. */
   target: Vec;
   private arrived = true;
+  /** Outward normal (floor space) of the bush we touched last step, to steer round it. */
+  private contact: Vec | null = null;
 
   constructor(x: number, y: number, public params: MotionParams = MOTION) {
     this.pos = { x, y };
@@ -102,10 +128,13 @@ export class PlayerMotion {
 
   /** Areas the character cannot enter (it slides along their edges). The target is moved out of them too. */
   keepout: readonly Bounds[] = [];
+  /** Round obstacles (bushes) the character walks around. The target is moved out of them too. */
+  obstacles: readonly FloorCircle[] = [];
 
   setTarget(x: number, y: number, bounds: Bounds = WALK_BOUNDS): void {
     this.target = { x: clamp(x, bounds.minX, bounds.maxX), y: clamp(y, bounds.minY, bounds.maxY) };
     pushOutside(this.target, this.keepout, bounds);
+    pushOutOfCircles(this.target, this.obstacles);
   }
 
   /** Jump somewhere instantly (phase change), standing still. */
@@ -148,6 +177,24 @@ export class PlayerMotion {
       desiredY += (dy / dist) * speed;
     }
 
+    // Pressing into a bush? Slide along it; if that leaves (almost) nothing, e.g. aiming straight through it,
+    // go round it on the side the target is on, at full desired speed.
+    if (this.contact) {
+      const n = this.contact, dy = desiredY / VIEW.squash, len = Math.hypot(desiredX, dy);
+      const into = desiredX * n.x + dy * n.y;
+      if (into < 0 && len > 0) {
+        let sx = desiredX - into * n.x, sy = dy - into * n.y;
+        if (Math.hypot(sx, sy) < 0.35 * len) {
+          const tx = -n.y, ty = n.x; // tangent
+          const side = (this.target.x - this.pos.x) * tx + ((this.target.y - this.pos.y) / VIEW.squash) * ty >= 0 ? 1 : -1;
+          sx = tx * side * len;
+          sy = ty * side * len;
+        }
+        desiredX = sx;
+        desiredY = sy * VIEW.squash;
+      }
+    }
+
     // Frame-rate independent ease towards desired velocity.
     const k = 1 - Math.exp(-P.acceleration * dt);
     this.vel.x += (desiredX - this.vel.x) * k;
@@ -159,6 +206,20 @@ export class PlayerMotion {
     // Keep-out areas: step back to the edge and drop the velocity into it, so the character slides along.
     const hit = pushOutside(this.pos, this.keepout, bounds);
     if (hit) this.vel[hit] = 0;
+
+    // Round obstacles: step out to the edge and drop the velocity into it (in floor space), so the character slides round.
+    const n = pushOutOfCircles(this.pos, this.obstacles);
+    this.contact = n;
+    if (n) {
+      const vy = this.vel.y / VIEW.squash;
+      const into = this.vel.x * n.x + vy * n.y;
+      if (into < 0) {
+        this.vel.x -= into * n.x;
+        this.vel.y = (vy - into * n.y) * VIEW.squash;
+      }
+      this.pos.x = clamp(this.pos.x, bounds.minX, bounds.maxX);
+      this.pos.y = clamp(this.pos.y, bounds.minY, bounds.maxY);
+    }
   }
 }
 

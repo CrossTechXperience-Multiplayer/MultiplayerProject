@@ -1,17 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { MARKER_KEEPOUT, PlayerMotion, WALK_BOUNDS, WORLD_H, WORLD_W } from '@playercontrol/shared';
+import { MARKER_KEEPOUT, PlayerMotion, VIEW, WALK_BOUNDS, WORLD_H, WORLD_W } from '@playercontrol/shared';
 import { BALLOON, BalloonRound, touches } from './balloons.ts';
+import { LAYOUTS, PLAYABLE } from './layouts.ts';
 import { VOTE, VoteRound } from './lobby.ts';
+import { WORLDS } from './worlds.ts';
 import { MATCH, Match, type MatchPlayer } from './match.ts';
 import { Scoreboard } from './scoreboard.ts';
 
 /** Deterministic rnd (LCG). */
 const seeded = (seed = 1) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
 const at = (x: number, y: number) => ({ x, y });
+const ALL = WORLDS.map((w) => w.id);
 
 describe('VoteRound', () => {
-  it('shows 4 distinct worlds on a row clear of the markers', () => {
+  it('offers only worlds with art by default (now: Dreams), centred', () => {
     const v = new VoteRound(seeded());
+    expect(PLAYABLE).toEqual(['dreams']);
+    expect(v.portals.map((p) => p.world.id)).toEqual(['dreams']);
+    expect(v.portals[0]!.x).toBe(WORLD_W / 2);
+  });
+
+  it('shows 4 distinct worlds on a row clear of the markers', () => {
+    const v = new VoteRound(seeded(), ALL);
     expect(new Set(v.portals.map((p) => p.world.id)).size).toBe(VOTE.portals);
     for (const p of v.portals) {
       expect(MARKER_KEEPOUT.some((r) => p.x + VOTE.padR > r.minX && p.x - VOTE.padR < r.maxX && p.y > r.minY && p.y < r.maxY)).toBe(false);
@@ -19,7 +29,7 @@ describe('VoteRound', () => {
   });
 
   it('pauses the timer while nobody votes, then picks the most voted portal', () => {
-    const v = new VoteRound(seeded());
+    const v = new VoteRound(seeded(), ALL);
     const [a, b] = v.portals as [typeof v.portals[0], typeof v.portals[0]];
     expect(v.update(5, [at(960, 900), at(960, 950), at(900, 900)])).toBeNull();
     expect(v.timeLeft).toBe(VOTE.seconds);
@@ -31,7 +41,7 @@ describe('VoteRound', () => {
   });
 
   it('opens within 3 s when everyone stands on the same portal', () => {
-    const v = new VoteRound(seeded());
+    const v = new VoteRound(seeded(), ALL);
     const p = v.portals[2]!;
     let t = 0, winner = null;
     while (!winner && t < 10) { winner = v.update(0.1, [at(p.x, p.y), at(p.x + 30, p.y + 10)]); t += 0.1; }
@@ -77,6 +87,29 @@ describe('BalloonRound', () => {
   });
 });
 
+describe('world layouts', () => {
+  const footprint = (p: { x: number; y: number }, o: { x: number; y: number; r: number }) => Math.hypot(p.x - o.x, (p.y - o.y) / VIEW.squash) - o.r;
+  it('keeps props clear of the markers, the spawn point and each other', () => {
+    for (const { props } of Object.values(LAYOUTS)) {
+      for (const p of props) {
+        expect(MARKER_KEEPOUT.some((k) => p.x + p.r > k.minX && p.x - p.r < k.maxX && p.y > k.minY && p.y < k.maxY)).toBe(false);
+        expect(footprint(at(MATCH.spawn.x, MATCH.spawn.y), p)).toBeGreaterThan(MATCH.spawn.rx + 40);
+        for (const q of props) if (q !== p) expect(footprint(p, q)).toBeGreaterThan(p.r + 60); // room to walk between
+      }
+    }
+  });
+
+  it('never spawns balloons in or on a bush', () => {
+    const props = LAYOUTS.dreams!.props;
+    const r = new BalloonRound({ bounds: WALK_BOUNDS, keepout: MARKER_KEEPOUT, obstacles: props }, seeded(11));
+    for (let round = 0; round < 20; round++) {
+      r.start(0, []);
+      for (const b of r.balloons) for (const p of props) expect(footprint(at(b.x, b.y + BALLOON.hover), p)).toBeGreaterThanOrEqual(BALLOON.propGap);
+      r.balloons.length = 0;
+    }
+  });
+});
+
 describe('balloon hitbox (round balloon vs character body)', () => {
   const c = at(900, 500);
   it('pops when any part of the body touches it, including standing "behind" it', () => {
@@ -116,7 +149,7 @@ describe('Match', () => {
     const s0 = m.state();
     expect(s0.phase).toBe('lobby');
     expect(s0.timeLeft).toBeNull();
-    const portal = s0.portals[1]!;
+    const portal = s0.portals[0]!;
     const a = player('a', portal.x * WORLD_W, portal.y * WORLD_H);
     const dt = 1 / 60;
     let now = 0;
@@ -129,6 +162,7 @@ describe('Match', () => {
     run(MATCH.introS + MATCH.countdownS + 0.1);
     const play = m.state();
     expect(play.phase).toBe('play');
+    expect(play.props).toHaveLength(LAYOUTS.dreams!.props.length); // bushes of the world being played
     expect(play.balloons.length).toBe(BALLOON.target(1));
 
     // walk onto the first balloon
@@ -147,7 +181,8 @@ describe('Match', () => {
     run(MATCH.resultsS + 0.1);
     const back = m.state();
     expect(back.phase).toBe('lobby');
-    expect(back.portals).toHaveLength(VOTE.portals);
+    expect(back.portals).toHaveLength(Math.min(VOTE.portals, PLAYABLE.length));
+    expect(back.props).toEqual([]); // no bushes in the lobby
     expect(back.totals).toHaveLength(1);
     expect(m.status('a', 1)).toMatchObject({ phase: 'lobby', rank: 1, total: res.totals[0]!.total });
   });
