@@ -20,12 +20,13 @@
     <div id="game"></div>
     <a id="board" target="_blank" rel="noopener" hidden>Leaderboard</a>
     <!-- Covers the camera view while playing so people look at the big screen. The camera keeps running underneath. Debug shows the view again. -->
-    <div id="dark"><p class="big">Look at the big screen 👀</p><p><span id="darkChip"></span> <span id="darkName"></span></p><p id="darkNote"></p></div>
+    <div id="dark"><p class="big" id="darkHint">Look at the big screen 👀</p><p><span id="darkChip"></span> <span id="darkName"></span></p><p id="darkNote"></p></div>
     <button id="debugToggle">Debug</button>
     <div id="debug" hidden>
       <pre id="stats"></pre>
       <label>min cutoff <input id="minCutoff" type="range" min="0.05" max="5" step="0.05" /> <span></span></label>
       <label>beta <input id="beta" type="range" min="0" max="50" step="0.5" /> <span></span></label>
+      <label><input id="haptics" type="checkbox" checked /> vibration</label>
       <label><input id="zoomRoi" type="checkbox" /> detection zoom</label>
       <label id="zoomCamRow"><input id="zoomCam" type="checkbox" /> camera zoom</label>
       <label id="exposureRow" hidden>exposure EV <input id="exposure" type="range" step="0.1" /> <span></span></label>

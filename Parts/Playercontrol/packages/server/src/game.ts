@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   LEAVE, MARKER_KEEPOUT, PlayerMotion, onLeaveField, WALK_BOUNDS, WORLD_H, WORLD_W, separation,
-  type AimMsg, type JoinErrorMsg, type JoinMsg, type JoinedMsg, type MotionParams, type PopMsg, type StateMsg, type StatusMsg,
+  type AimMsg, type FeelKind, type JoinErrorMsg, type JoinMsg, type JoinedMsg, type MotionParams, type PopMsg, type StateMsg, type StatusMsg,
 } from '@playercontrol/shared';
 import { MATCH, Match } from './match/match.ts';
 import type { RoundResult } from './match/scoreboard.ts';
@@ -49,6 +49,7 @@ export class Game {
   private bySocket = new Map<string, string>();
   private pops: PopMsg[] = [];
   private leftSockets: string[] = [];
+  private feels: { socketId: string; kind: FeelKind }[] = [];
 
   constructor(private opts: GameOptions, rnd: () => number = Math.random) {
     this.match = new Match(rnd);
@@ -123,9 +124,30 @@ export class Game {
     for (const m of all) { m.obstacles = props; m.update(dt, separation(m, all), WALK_BOUNDS); }
     this.leaveField(dt);
     const players = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, motion: p.motion, active: p.socketId !== null }));
+    const crownedBefore = new Set(this.match.crownedIds());
     for (const ev of this.match.step(dt, now, players)) {
       this.pops.push({ balloonId: ev.balloonId, playerId: ev.playerId, kind: ev.kind, color: ev.color, points: ev.points, x: ev.at.x / WORLD_W, y: ev.at.y / WORLD_H });
+      this.feel(ev.playerId, ev.kind === 'gold' ? 'gold' : 'pop');
     }
+    this.crownFeels(crownedBefore);
+  }
+
+  /** Queue a vibration for this player's phone (if connected). */
+  feel(playerId: string, kind: FeelKind): void {
+    const socketId = this.players.get(playerId)?.socketId;
+    if (socketId) this.feels.push({ socketId, kind });
+  }
+
+  /** Crown gained or lost since `before`: tell those phones. Call after anything that may change the crown. */
+  crownFeels(before: ReadonlySet<string>): void {
+    const now = new Set(this.match.crownedIds());
+    for (const id of now) if (!before.has(id)) this.feel(id, 'crown');
+    for (const id of before) if (!now.has(id)) this.feel(id, 'uncrown');
+  }
+
+  /** Vibrations since the last call: emit `feel` to each socket. */
+  takeFeels(): { socketId: string; kind: FeelKind }[] {
+    return this.feels.splice(0);
   }
 
   /** Lobby only: connected players standing on the leave field for LEAVE.seconds leave the game for good. */

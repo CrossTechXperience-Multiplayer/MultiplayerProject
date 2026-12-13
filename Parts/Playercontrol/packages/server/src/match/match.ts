@@ -101,6 +101,11 @@ export class Match {
   }
 
   /** Knock a player's crown off (e.g. later: getting hit). Returns whether they had one. */
+  /** Players wearing the crown right now. */
+  crownedIds(): readonly string[] {
+    return this.crowned;
+  }
+
   knockCrown(id: string): boolean {
     const had = this.crowned.includes(id);
     this.crowned = this.crowned.filter((c) => c !== id);

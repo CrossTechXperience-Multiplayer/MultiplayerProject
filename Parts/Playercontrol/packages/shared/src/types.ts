@@ -59,6 +59,10 @@ export type HighscoreRow = { rank: number; name: string; points: number; playerI
 export type HighscoresMsg = { title: string; source: 'portal' | 'local'; rows: HighscoreRow[] };
 
 /** leaving = whole seconds until this player leaves (standing on the leave field), else null. */
+/** What a phone should feel (vibration). `stun` is reserved for the fire runes. */
+export type FeelKind = 'pop' | 'gold' | 'crown' | 'uncrown' | 'stun';
+export type FeelMsg = { kind: FeelKind };
+
 export type StatusMsg = { phase: Phase; timeLeft: number | null; world: string | null; points: number; total: number; rank: number | null; players: number; leaving: number | null };
 
 export type ClientToServer = {
@@ -79,6 +83,8 @@ export type ServerToClient = {
   highscores: (msg: HighscoresMsg) => void;
   /** To a phone whose player stood on the leave field long enough: it is out of the game (the server then disconnects it). */
   left: () => void;
+  /** To one phone: something happened to its player that it should feel (vibration). */
+  feel: (msg: FeelMsg) => void;
 };
 
 /** Runtime settings served at GET /api/config. */

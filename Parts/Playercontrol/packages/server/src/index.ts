@@ -57,6 +57,7 @@ setInterval(() => {
   last = now;
   io.to('display').volatile.emit('state', game.snapshot(Date.now()));
   for (const pop of game.takePops()) io.to('display').emit('pop', pop); // reliable: the effect must not be lost
+  for (const f of game.takeFeels()) io.to(f.socketId).emit('feel', { kind: f.kind });
   for (const id of game.takeLeft()) { // left via the leave field: say goodbye, then drop the socket (no auto-reconnect)
     const s = io.sockets.sockets.get(id);
     s?.emit('left');

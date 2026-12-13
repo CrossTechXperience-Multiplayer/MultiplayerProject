@@ -107,7 +107,7 @@ export class CharacterView {
       .text(0, -top, name, { fontFamily: FONT, fontSize: '18px', fontStyle: '600', color: BRAND.creamCss, stroke: '#03070C', strokeThickness: 5 })
       .setOrigin(0.5, 1);
     this.lostIcon = scene.add
-      .text(0, -top - 24, 'point at the screen', { fontFamily: FONT, fontSize: '13px', fontStyle: '600', color: '#03070C', backgroundColor: '#D8A84E', padding: { x: 6, y: 3 } })
+      .text(0, -top - 24, '?  aim at the screen', { fontFamily: FONT, fontSize: '17px', fontStyle: '700', color: '#03070C', backgroundColor: '#F2EEE4', padding: { x: 9, y: 5 } })
       .setOrigin(0.5, 1)
       .setVisible(false);
 
@@ -293,7 +293,7 @@ export class CharacterView {
 
     // --- signal lost: fade a little and show a hint, so the player knows to point at the screen again
     const lost = m.lost;
-    this.lostIcon.setVisible(lost);
+    this.lostIcon.setVisible(lost).setScale(lost ? 1 + 0.08 * Math.sin(nowMs / 160) : 1); // gentle pulse, easy to spot
     this.body.setAlpha(lost ? 0.6 : 1);
   }
 

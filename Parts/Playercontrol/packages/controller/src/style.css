@@ -19,6 +19,7 @@ html, body { margin: 0; height: 100%; background: #111; color: #eee; font: 16px 
 #dark .big { font-size: clamp(24px, 6vw, 40px); font-weight: 700; opacity: 1; }
 #darkChip { display: inline-block; width: 16px; height: 16px; border-radius: 50%; vertical-align: -2px; }
 #darkNote { min-height: 1.3em; font-size: 15px; color: #f99; }
+#dark.lost .big { color: #ffb347; }
 #play.debug #dark { display: none; }
 #debugToggle { z-index: 6; opacity: .4; padding: 4px 8px; font-size: 12px; }
 #play.debug #debugToggle { opacity: 1; }

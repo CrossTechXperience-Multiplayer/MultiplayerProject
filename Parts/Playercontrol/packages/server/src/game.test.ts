@@ -130,3 +130,25 @@ describe('leave field', () => {
     expect(g.statusFor('a')!.leaving).toBeNull();
   });
 });
+
+describe('feel (phone vibration)', () => {
+  it('goes only to the player\'s own connected phone', () => {
+    const g = new Game(opts);
+    const a = g.join('sa', { name: 'A' }, 0) as JoinedMsg;
+    const b = g.join('sb', { name: 'B' }, 0) as JoinedMsg;
+    g.feel(a.id, 'gold');
+    g.disconnect('sb', 0);
+    g.feel(b.id, 'pop'); // disconnected: dropped
+    expect(g.takeFeels()).toEqual([{ socketId: 'sa', kind: 'gold' }]);
+    expect(g.takeFeels()).toEqual([]);
+  });
+
+  it('tells phones when they gain or lose the crown', () => {
+    const g = new Game(opts);
+    const a = g.join('sa', { name: 'A' }, 0) as JoinedMsg;
+    const b = g.join('sb', { name: 'B' }, 0) as JoinedMsg;
+    (g.match as unknown as { crowned: string[] }).crowned = [b.id];
+    g.crownFeels(new Set([a.id]));
+    expect(g.takeFeels()).toEqual([{ socketId: 'sb', kind: 'crown' }, { socketId: 'sa', kind: 'uncrown' }]);
+  });
+});

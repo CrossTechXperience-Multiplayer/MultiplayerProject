@@ -2,6 +2,7 @@ import { io, type Socket } from 'socket.io-client';
 import { AutoZoom, DEFAULT_AUTO_ZOOM, type ClientConfig, type ClientToServer, type ServerToClient, type StatusMsg } from '@playercontrol/shared';
 import { onEachFrame, startCamera, type Camera } from './camera.ts';
 import { GyroIntegrator, requestMotionPermission } from './motion.ts';
+import { LostTracking, buzz, setHaptics, statusBuzz } from './haptics.ts';
 import { drawOverlay } from './overlay.ts';
 import { showLandscapeHint, tryLockLandscape } from './orientation.ts';
 import { AimTracker, type TrackResult } from './tracker.ts';
@@ -90,6 +91,14 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
   const stats = { frames: 0, sent: 0, fps: 0, sendRate: 0, detectMs: 0, rtt: NaN };
   let last: TrackResult | null = null;
   let lastSent = 0;
+  let lastStatus: StatusMsg | null = null;
+  // Dark screen hint: "look at the big screen" while aiming at it, "point at it" while the markers are lost.
+  const tracking = new LostTracking();
+  const showLost = (lost: boolean) => {
+    $('darkHint').textContent = lost ? '📷 Point at the big screen' : 'Look at the big screen 👀';
+    $('dark').classList.toggle('lost', lost);
+  };
+  showLost(true);
 
   // Join (and re-join after reconnect, reclaiming the same player within the grace period).
   socket.on('connect', () => {
@@ -106,7 +115,13 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
     $('darkName').textContent = j.name;
   });
   socket.on('joinError', (e) => { $('conn').textContent = $('darkNote').textContent = e.reason; });
-  socket.on('status', (s) => { $('game').textContent = statusLine(s); });
+  socket.on('status', (s) => {
+    $('game').textContent = statusLine(s);
+    const b = statusBuzz(lastStatus, s);
+    if (b) buzz(b);
+    lastStatus = s;
+  });
+  socket.on('feel', (f) => { buzz(f.kind); });
   // Stood on the leave field: out of the game. Stop the camera and say goodbye (reload to play again).
   socket.on('left', () => {
     sessionStorage.removeItem(ID_KEY);
@@ -126,6 +141,9 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
     stats.frames++;
     if (last) stats.detectMs = stats.detectMs * 0.9 + last.detectMs * 0.1;
     const aim = last?.aim;
+    const change = tracking.update(!!aim, now);
+    if (change) showLost(change === 'lost');
+    if (change === 'lost') buzz('lost');
     $('crosshair').style.color = $('crosshair').style.borderColor =
       !aim ? CROSSHAIR.none : aim.source === 'gyro' ? CROSSHAIR.gyro : aim.conf === 1 ? CROSSHAIR.all : CROSSHAIR.some;
     if (aim && socket.connected && now - lastSent >= 1000 / cfg.aimHz) {
@@ -181,6 +199,8 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
   }
   // Zoom switches (debug panel), for comparing with/without.
   const roiBox = $<HTMLInputElement>('zoomRoi'), camBox = $<HTMLInputElement>('zoomCam');
+  const hapticsBox = $<HTMLInputElement>('haptics');
+  hapticsBox.addEventListener('change', () => { setHaptics(hapticsBox.checked); });
   roiBox.checked = tracker.roi.enabled;
   roiBox.addEventListener('change', () => { tracker.roi.enabled = roiBox.checked; });
   camBox.checked = camZoomOn;
