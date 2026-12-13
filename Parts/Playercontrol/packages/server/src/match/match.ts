@@ -132,6 +132,7 @@ export class Match {
       total: s.totals[rank]?.total ?? 0,
       rank: rank >= 0 ? rank + 1 : null,
       players,
+      leaving: null, // Game fills this in (leave field)
     };
   }
 

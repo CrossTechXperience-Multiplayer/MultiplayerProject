@@ -8,3 +8,4 @@ export * from './gyro.ts';
 export * from './roi.ts';
 export * from './zoom.ts';
 export * from './motion.ts';
+export * from './leave.ts';

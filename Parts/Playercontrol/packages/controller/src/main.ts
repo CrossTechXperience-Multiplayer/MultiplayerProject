@@ -13,6 +13,7 @@ const ID_KEY = 'playercontrol.playerId', NAME_KEY = 'playercontrol.name';
 
 /** One line on the phone: what's happening and your points. */
 function statusLine(s: StatusMsg): string {
+  if (s.leaving !== null) return `Leaving in ${s.leaving}… step off the red field to stay`;
   const total = s.rank ? ` · overall #${s.rank} (${s.total} pts)` : '';
   switch (s.phase) {
     case 'lobby': return `Lobby: stand on a portal to vote${s.timeLeft !== null ? ` · ${s.timeLeft} s` : ''}${total}`;
@@ -103,6 +104,14 @@ function run(name: string, camera: Camera, gyro: GyroIntegrator): void {
   });
   socket.on('joinError', (e) => { $('conn').textContent = e.reason; });
   socket.on('status', (s) => { $('game').textContent = statusLine(s); });
+  // Stood on the leave field: out of the game. Stop the camera and say goodbye (reload to play again).
+  socket.on('left', () => {
+    sessionStorage.removeItem(ID_KEY);
+    socket.disconnect();
+    (video.srcObject as MediaStream | null)?.getTracks().forEach((t) => t.stop());
+    $('play').hidden = true;
+    $('bye').hidden = false;
+  });
 
   onEachFrame(video, () => {
     const now = performance.now();

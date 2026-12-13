@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  MARKER_KEEPOUT, PlayerMotion, WALK_BOUNDS, WORLD_H, WORLD_W, separation,
+  LEAVE, MARKER_KEEPOUT, PlayerMotion, onLeaveField, WALK_BOUNDS, WORLD_H, WORLD_W, separation,
   type AimMsg, type JoinErrorMsg, type JoinMsg, type JoinedMsg, type MotionParams, type PopMsg, type StateMsg, type StatusMsg,
 } from '@playercontrol/shared';
 import { MATCH, Match } from './match/match.ts';
@@ -25,6 +25,8 @@ type Player = {
   motion: PlayerMotion; lastAimAt: number; socketId: string | null; leftAt: number | null;
   /** Player id in Parts/PlayerPortal, from a verified join token; null = not on the leaderboard. */
   portalId: string | null;
+  /** Seconds stood on the lobby's leave field (resets when stepping off). */
+  leaveT: number;
 };
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -44,6 +46,7 @@ export class Game {
   readonly match: Match;
   private bySocket = new Map<string, string>();
   private pops: PopMsg[] = [];
+  private leftSockets: string[] = [];
 
   constructor(private opts: GameOptions, rnd: () => number = Math.random) {
     this.match = new Match(rnd);
@@ -77,6 +80,7 @@ export class Game {
       motion: Object.assign(new PlayerMotion(MATCH.spawn.x + (this.players.size % 5 - 2) * 40, MATCH.spawn.y, this.opts.motion), { keepout: MARKER_KEEPOUT }),
       lastAimAt: -Infinity, socketId, leftAt: null,
       portalId: this.opts.verifyPortal?.(msg.portal, now) ?? null,
+      leaveT: 0,
     };
     this.players.set(p.id, p);
     this.bySocket.set(socketId, p.id);
@@ -113,10 +117,29 @@ export class Game {
     const all = [...this.players.values()].map((p) => p.motion);
     const props = this.match.props();
     for (const m of all) { m.obstacles = props; m.update(dt, separation(m, all), WALK_BOUNDS); }
+    this.leaveField(dt);
     const players = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, motion: p.motion, active: p.socketId !== null }));
     for (const ev of this.match.step(dt, now, players)) {
       this.pops.push({ balloonId: ev.balloonId, playerId: ev.playerId, kind: ev.kind, color: ev.color, points: ev.points, x: ev.at.x / WORLD_W, y: ev.at.y / WORLD_H });
     }
+  }
+
+  /** Lobby only: connected players standing on the leave field for LEAVE.seconds leave the game for good. */
+  private leaveField(dt: number): void {
+    const lobby = this.match.phase === 'lobby';
+    for (const p of this.players.values()) {
+      p.leaveT = lobby && p.socketId !== null && onLeaveField(p.motion.pos) ? p.leaveT + dt : 0;
+      if (p.leaveT < LEAVE.seconds) continue;
+      this.leftSockets.push(p.socketId!);
+      this.bySocket.delete(p.socketId!);
+      this.players.delete(p.id);
+      this.match.removePlayer(p.id);
+    }
+  }
+
+  /** Sockets whose player left via the leave field since the last call (tell them, then disconnect). */
+  takeLeft(): string[] {
+    return this.leftSockets.splice(0);
   }
 
   /** Pops since the last call (for the display's effect). */
@@ -127,7 +150,7 @@ export class Game {
   /** Phone summary for the player on this socket, or null if it has none. */
   statusFor(socketId: string): StatusMsg | null {
     const p = this.playerOf(socketId);
-    return p ? this.match.status(p.id, this.players.size) : null;
+    return p ? { ...this.match.status(p.id, this.players.size), leaving: p.leaveT > 0 ? Math.ceil(LEAVE.seconds - p.leaveT) : null } : null;
   }
 
   /** Connected players' game and portal ids (for the highscore board). */
@@ -146,6 +169,7 @@ export class Game {
       id: p.id, name: p.name, color: p.color,
       x: m.pos.x / WORLD_W, y: m.pos.y / WORLD_H, vx: m.vel.x / WORLD_W, vy: m.vel.y / WORLD_H,
       conf: p.socketId === null || now - p.lastAimAt > this.opts.aimTimeoutMs ? 0 : p.conf,
+      leave: Math.min(1, p.leaveT / LEAVE.seconds),
     }));
     return { t: now, players, match: this.match.state() };
   }

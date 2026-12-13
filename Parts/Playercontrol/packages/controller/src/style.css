@@ -28,3 +28,7 @@ html, body { margin: 0; height: 100%; background: #111; color: #eee; font: 16px 
 #turn .phone::after { content: ''; position: absolute; left: 50%; bottom: 6px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; border: 2px solid #fff; }
 @keyframes turn-phone { 0%, 20% { transform: rotate(0); } 55%, 85% { transform: rotate(-90deg); border-color: #3cb44b; } 100% { transform: rotate(0); } }
 @media (prefers-reduced-motion: reduce) { #turn .phone { animation: none; transform: rotate(-90deg); } }
+/* Goodbye screen after the leave field */
+#bye { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; background: #0b1420; color: #fff; }
+#bye[hidden] { display: none; }
+#bye p { margin: 0; opacity: .8; font-size: 18px; }

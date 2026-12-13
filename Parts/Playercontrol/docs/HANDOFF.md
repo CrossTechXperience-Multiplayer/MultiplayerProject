@@ -23,6 +23,7 @@ Read this first, then `CLAUDE.md` (rules and architecture) and `docs/API.md` (al
 | Leaderboard: finished rounds go to `Parts/PlayerPortal` (`/api/finish`) for players who came via the portal (`?portal=` signed token); phone gets a Leaderboard link | Branch `playercontrol/leaderboard` (on top of `playercontrol/games` + merged `feature/player-leaderboard-standalone`). Unit tests + e2e with a real portal (SQLite) and a socket bot pass. **Not tested on a phone / with MySQL** |
 | Highscore board on the lobby floor (portal top 10, fallback "Today"); rows glow under characters, own name = hop + stars | Branch `playercontrol/highscores` (landscape-hint + leaderboard). Unit tests + browser check. **Owner test pending** |
 | Crown for the round winner(s) until the next round starts; board hint fits; QR squares sized evenly | Branch `playercontrol/highscores`. Unit tests + browser check. **Owner test pending** |
+| Leave field in the lobby (red, 3 s, phone countdown + "Thanks for playing!"); join button one-shot; "Today" board keyed by name | Branch `playercontrol/highscores`. Unit tests + browser check. **Owner test pending** |
 | Real-device measurements (accuracy, range, angles, latency, 20 phones) | TODO, see `docs/REPORT.md` |
 
 ## Branches / PRs (CrossTechXperience-Multiplayer/MultiplayerProject)

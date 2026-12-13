@@ -11,7 +11,8 @@ export type JoinErrorMsg = { reason: string };
 export type AimMsg = { x: number; y: number; conf: number; t: number };
 
 /** x, y: character feet in map space. vx, vy: velocity in map space per second (for the walk animation). */
-export type PlayerState = { id: string; name: string; color: string; x: number; y: number; vx: number; vy: number; conf: number };
+/** leave = 0..1, how far the leave-field timer has run (0 = not on it). */
+export type PlayerState = { id: string; name: string; color: string; x: number; y: number; vx: number; vy: number; conf: number; leave: number };
 /** Game phases: lobby (vote) -> intro -> countdown -> play (balloons) -> results -> lobby. */
 export type Phase = 'lobby' | 'intro' | 'countdown' | 'play' | 'results';
 export type WorldInfo = { id: string; name: string; tagline: string; color: string };
@@ -51,7 +52,8 @@ export type HighscoreRow = { rank: number; name: string; points: number; playerI
 /** Lobby highscore board: the PlayerPortal leaderboard (source 'portal') or this server's best rounds today ('local'). */
 export type HighscoresMsg = { title: string; source: 'portal' | 'local'; rows: HighscoreRow[] };
 
-export type StatusMsg = { phase: Phase; timeLeft: number | null; world: string | null; points: number; total: number; rank: number | null; players: number };
+/** leaving = whole seconds until this player leaves (standing on the leave field), else null. */
+export type StatusMsg = { phase: Phase; timeLeft: number | null; world: string | null; points: number; total: number; rank: number | null; players: number; leaving: number | null };
 
 export type ClientToServer = {
   join: (msg: JoinMsg) => void;
@@ -69,6 +71,8 @@ export type ServerToClient = {
   status: (msg: StatusMsg) => void;
   /** To the display: on join and whenever the board changes. */
   highscores: (msg: HighscoresMsg) => void;
+  /** To a phone whose player stood on the leave field long enough: it is out of the game (the server then disconnects it). */
+  left: () => void;
 };
 
 /** Runtime settings served at GET /api/config. */
